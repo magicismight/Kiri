@@ -55,6 +55,7 @@ import AppKit
             contentRect: NSRect(x: 0, y: 0, width: 340, height: 344),
             styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         isReleasedWhenClosed = false
+        animationBehavior = .none
         titlebarAppearsTransparent = true
         isFloatingPanel = true
         hidesOnDeactivate = false

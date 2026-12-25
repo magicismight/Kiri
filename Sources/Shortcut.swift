@@ -46,6 +46,7 @@ struct Shortcut: Codable, Equatable {
             contentRect: NSRect(x: 0, y: 0, width: 344, height: 172), styleMask: [.titled, .closable],
             backing: .buffered, defer: false)
         isReleasedWhenClosed = false
+        animationBehavior = .none
         title = "Kiri"
         hidesOnDeactivate = false
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
@@ -115,9 +116,6 @@ struct Shortcut: Codable, Equatable {
     private func apply(_ key: Shortcut) { update(conflict: App.shared.register(key) ? nil : key) }
     @objc func tryAgain() { apply(App.shared.shortcut) }
     @objc func resetKey() { apply(.standard) }
-    @objc func shoot() {
-        orderOut(nil)
-        App.shared.start()
-    }
+    @objc func shoot() { App.shared.start() }
     override func cancelOperation(_ sender: Any?) { orderOut(nil) }
 }

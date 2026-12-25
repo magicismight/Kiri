@@ -73,7 +73,7 @@ extension Session {
         divider()
         add(.color, "circle.fill", tool == .text ? "文字颜色" : "颜色")
         if tool == .text {
-            add(.border, "character.textbox", "文字边框")
+            add(.border, "chevron.down", "文字边框")
             add(.size, "textformat.size", "字号")
         } else {
             add(.width, "lineweight", "线条粗细")
@@ -110,14 +110,20 @@ extension Session {
         b.setAccessibilityLabel(hint)
         b.focusRingType = .none
         b.symbolConfiguration = .init(pointSize: 16, weight: .medium)
-        b.frame = CGRect(x: offset, y: 6, width: 32, height: 32)
+        if action == .border {
+            b.title = "边框"
+            b.font = .systemFont(ofSize: 13, weight: .medium)
+            b.imagePosition = .imageTrailing
+            b.symbolConfiguration = .init(pointSize: 9, weight: .semibold)
+        }
+        b.frame = CGRect(x: offset, y: 6, width: action == .border ? 54 : 32, height: 32)
         b.wantsLayer = true
         b.layer?.cornerRadius = 16
         b.toolTip = hint
         b.tag = buttons.count
         buttons.append((action, b))
         strip.addSubview(b)
-        offset += 34
+        offset += b.frame.width + 2
     }
 
     func update() {
@@ -135,7 +141,9 @@ extension Session {
             switch action {
             case .color: b.contentTintColor = mark?.color ?? s.color
             case .border:
-                if let c = mark == nil ? s.border : mark?.border { b.contentTintColor = c }
+                if let c = mark == nil ? s.border : mark?.border {
+                    b.layer?.backgroundColor = c.withAlphaComponent(0.2).cgColor
+                }
             case .style:
                 let style = mark?.arrowStyle ?? s.arrowStyle
                 b.image = NSImage(systemSymbolName: style.symbol, accessibilityDescription: style.rawValue)
@@ -183,7 +191,11 @@ extension Session {
         switch action {
         case .border, .color:
             if action == .border {
-                item("无边框", .border(nil), border == nil, in: menu)
+                if border == nil {
+                    item("添加边框", .border(mark?.color ?? s.color), false, in: menu)
+                } else {
+                    item("移除边框", .border(nil), false, in: menu)
+                }
                 let widths = NSMenu()
                 for w: CGFloat in [1, 2, 3, 4, 6, 8] {
                     item("\(Int(w)) pt", .borderWidth(w), w == (mark?.width ?? s.borderWidth), in: widths)

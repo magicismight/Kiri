@@ -95,6 +95,7 @@ import ScreenCaptureKit
             session.finish()
             return
         }
+        let fromPanel = preferences?.isVisible == true || permission?.isVisible == true
         preferences?.orderOut(nil)
         // A running process can still report its pre-grant state. A user-initiated
         // trial must exercise the real capture API instead of looping on preflight.
@@ -107,7 +108,7 @@ import ScreenCaptureKit
         Task {
             defer { busy = false }
             do {
-                let screens = try await Display.capture()
+                let screens = try await Display.capture(excludingSelf: fromPanel)
                 guard !screens.isEmpty else { return }
                 captured = true
                 let editor = Session(screens)

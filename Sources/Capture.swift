@@ -6,24 +6,41 @@ struct Display: Sendable {
     let scale: CGFloat
     let image: CGImage
 
-    static func snapshot(_ rect: CGRect, scale: CGFloat) async throws -> Display {
+    static func snapshot(_ rect: CGRect, scale: CGFloat, excludeSelfOn displayID: CGDirectDisplayID?) async throws
+        -> Display
+    {
         let config = SCScreenshotConfiguration()
         config.showsCursor = false
         config.dynamicRange = .sdr
         config.width = Int(rect.width * scale)
         config.height = Int(rect.height * scale)
-        let shot = try await SCScreenshotManager.captureScreenshot(rect: rect, configuration: config)
+        let shot: SCScreenshotOutput
+        if let displayID {
+            // orderOut can leave the panel in the last composited frame. Filter Kiri
+            // out at the source without enumerating apps on the normal hotkey path.
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+            guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+            let ownApps = content.applications.filter { $0.processID == getpid() }
+            let filter = SCContentFilter(display: display, excludingApplications: ownApps, exceptingWindows: [])
+            shot = try await SCScreenshotManager.captureScreenshot(contentFilter: filter, configuration: config)
+        } else {
+            shot = try await SCScreenshotManager.captureScreenshot(rect: rect, configuration: config)
+        }
         guard let image = shot.sdrImage else { throw CocoaError(.fileReadUnknown) }
         return Display(rect: rect, scale: scale, image: image)
     }
 
-    @MainActor static func capture() async throws -> [Display] {
+    @MainActor static func capture(excludingSelf: Bool = false) async throws -> [Display] {
         let connected = NSScreen.screens
         guard let height = connected.first?.frame.height else { return [] }
-        let screens = connected.map { ($0.frame.flip(height), $0.backingScaleFactor) }
         return try await withThrowingTaskGroup(of: Display.self) { group in
-            for (rect, scale) in screens {
-                group.addTask { try await snapshot(rect, scale: scale) }
+            for screen in connected {
+                let rect = screen.frame.flip(height)
+                let scale = screen.backingScaleFactor
+                let id = excludingSelf ? screen.cgDirectDisplayID : nil
+                group.addTask { try await snapshot(rect, scale: scale, excludeSelfOn: id) }
             }
             var result: [Display] = []
             for try await screen in group { result.append(screen) }
@@ -75,7 +92,8 @@ struct WindowTarget {
             CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] ?? []
         return items.compactMap { item in
-            guard item[kCGWindowLayer as String] as? Int == 0,
+            guard item[kCGWindowOwnerPID as String] as? pid_t != getpid(),
+                item[kCGWindowLayer as String] as? Int == 0,
                 let id = item[kCGWindowNumber as String] as? CGWindowID,
                 let bounds = item[kCGWindowBounds as String] as? NSDictionary,
                 let frame = CGRect(dictionaryRepresentation: bounds), frame.width > 8, frame.height > 8,
