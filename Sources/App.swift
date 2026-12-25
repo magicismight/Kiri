@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import ScreenCaptureKit
 
 #if !TESTING
     @main
@@ -12,6 +13,7 @@ import Carbon.HIToolbox
     var session: Session?
     var permission: PermissionPanel?
     var busy = false
+    private var captured = false
 
     static func main() {
         let app = NSApplication.shared
@@ -28,15 +30,15 @@ import Carbon.HIToolbox
                 MainActor.assumeIsolated { App.shared.start() }
                 return noErr
             }, 1, &spec, nil, nil)
+        let login = CommandLine.arguments.contains("--login")
+        let defaults = UserDefaults.standard
         if status != noErr || !register(shortcut) {
             showPreferences()
-        } else if !CommandLine.arguments.contains("--login") && CGPreflightScreenCaptureAccess() {
-            showPreferences()
-        } else if !CGPreflightScreenCaptureAccess()
-            && (!CommandLine.arguments.contains("--login") || !UserDefaults.standard.bool(forKey: "welcomed"))
-        {
-            UserDefaults.standard.set(true, forKey: "welcomed")
-            requestAccess()
+        } else if CGPreflightScreenCaptureAccess() {
+            if !login { showPreferences() }
+        } else if !login || !defaults.bool(forKey: "shownSigningHelp") {
+            requestAccess(retry: defaults.bool(forKey: "welcomed"))
+            defaults.set(true, forKey: "shownSigningHelp")
         }
         NotificationCenter.default.addObserver(
             self, selector: #selector(screenChanged), name: NSApplication.didChangeScreenParametersNotification,
@@ -75,26 +77,28 @@ import Carbon.HIToolbox
         return false
     }
 
-    func requestAccess() {
-        if permission?.isVisible == true {
-            permission?.makeKeyAndOrderFront(nil)
-            return
-        }
-        if permission == nil {
-            permission = PermissionPanel()
-            permission?.onGranted = { [weak self] in self?.start() }
-        }
-        permission?.present()
+    func applicationDidBecomeActive(_ notification: Notification) {
+        permission?.dismissIfGranted()
     }
 
-    func start() {
+    func requestAccess(retry: Bool = false) {
+        if permission == nil {
+            permission = PermissionPanel()
+            permission?.onTrial = { [weak self] in self?.start(trial: true) }
+        }
+        permission?.present(retry: retry)
+    }
+
+    func start(trial: Bool = false) {
         guard !busy, NSApp.modalWindow == nil else { return }
         if let session {
             session.finish()
             return
         }
         preferences?.orderOut(nil)
-        guard CGPreflightScreenCaptureAccess() else {
+        // A running process can still report its pre-grant state. A user-initiated
+        // trial must exercise the real capture API instead of looping on preflight.
+        if !trial && !captured && permission?.isVisible != true && !CGPreflightScreenCaptureAccess() {
             requestAccess()
             return
         }
@@ -105,12 +109,17 @@ import Carbon.HIToolbox
             do {
                 let screens = try await Display.capture()
                 guard !screens.isEmpty else { return }
+                captured = true
                 let editor = Session(screens)
                 session = editor
                 editor.show()
             } catch {
-                if !CGPreflightScreenCaptureAccess() {
-                    requestAccess()
+                let failure = error as NSError
+                if failure.domain == SCStreamErrorDomain && failure.code == SCStreamError.userDeclined.rawValue
+                    || !CGPreflightScreenCaptureAccess()
+                {
+                    captured = false
+                    requestAccess(retry: true)
                 } else {
                     NSApp.activate()
                     NSAlert(error: error).runModal()

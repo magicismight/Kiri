@@ -42,11 +42,15 @@ import AppKit
 }
 
 @MainActor final class PermissionPanel: NSPanel {
-    var onGranted: (() -> Void)?
+    var onTrial: (() -> Void)?
+    private var recheck: Task<Void, Never>?
     private let detail = NSTextField(wrappingLabelWithString: "拖入后，打开 Kiri 的开关。")
     private let tile = AppTile(frame: NSRect(x: 20, y: 152, width: 300, height: 84))
 
-    init() {
+    private let hasAccess: () -> Bool
+
+    init(hasAccess: @escaping () -> Bool = CGPreflightScreenCaptureAccess) {
+        self.hasAccess = hasAccess
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: 340, height: 344),
             styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -90,14 +94,48 @@ import AppKit
         }
     }
 
-    func present() {
-        center()
+    func present(retry: Bool = false) {
+        detail.stringValue =
+            retry
+            ? "开关已打开？请从列表移除旧的 Kiri，再拖入上方图标，按提示重新打开。"
+            : "拖入后打开开关，按系统提示重新打开 Kiri。"
+        if !isVisible { center() }
         NSApp.activate()
         makeKeyAndOrderFront(nil)
+        watchForGrant()
+    }
+
+    func dismissIfGranted() {
+        if isVisible && hasAccess() { orderOut(nil) }
+    }
+
+    private func watchForGrant() {
+        recheck?.cancel()
+        // Only check during onboarding. No permission polling while idle.
+        recheck = Task { [weak self] in
+            for _ in 0..<90 {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard let self, self.isVisible else { return }
+                self.dismissIfGranted()
+            }
+        }
+    }
+
+    override func orderOut(_ sender: Any?) {
+        recheck?.cancel()
+        recheck = nil
+        super.orderOut(sender)
+    }
+
+    override func close() {
+        recheck?.cancel()
+        recheck = nil
+        super.close()
     }
 
     override func cancelOperation(_ sender: Any?) { orderOut(nil) }
     @objc private func showSettings() {
+        watchForGrant()
         if let screen = screen?.visibleFrame {
             setFrameTopLeftPoint(NSPoint(x: screen.minX + 16, y: screen.midY + frame.height / 2))
         }
@@ -107,13 +145,5 @@ import AppKit
     @objc private func reveal() {
         NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
     }
-    @objc private func checkPermission() {
-        guard CGPreflightScreenCaptureAccess() else {
-            detail.stringValue = "尚未授权。可点 ＋ 添加 Kiri，再打开开关。"
-            showSettings()
-            return
-        }
-        orderOut(nil)
-        onGranted?()
-    }
+    @objc private func checkPermission() { onTrial?() }
 }

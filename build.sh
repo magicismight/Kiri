@@ -9,5 +9,9 @@ if [[ ! -f "$app/Resources/Kiri.icns" || Resources/Icon.jpg -nt "$app/Resources/
 fi
 cp Resources/Info.plist "$app/"
 xcrun swiftc -module-cache-path .build/modules -swift-version 6 -O -whole-module-optimization -target arm64-apple-macos26.0 Sources/*.swift -o "$app/MacOS/Kiri"
-codesign --force --sign "${KIRI_SIGN_IDENTITY:--}" .build/Kiri.app
+if [[ -n "${KIRI_SIGN_IDENTITY:-}" ]]; then
+    codesign --force --sign "$KIRI_SIGN_IDENTITY" .build/Kiri.app
+else
+    ./Resources/local-signing.sh
+fi
 codesign --verify --strict .build/Kiri.app

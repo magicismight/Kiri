@@ -40,9 +40,12 @@ Kiri 只在触发截图时调用 ScreenCaptureKit。无录屏流、网络请求�
 ```sh
 ./build.sh  # .build/Kiri.app
 ./test.sh   # 使用合成图像检查裁切、缩放、坐标、标注和历史记录
+./test.sh --permission  # 模拟授权状态变化，不请求实际录屏权限
 ```
 
-默认使用本机临时签名。重新构建后 macOS 可能要求重新授权。可通过环境变量 `KIRI_SIGN_IDENTITY` 指定本机签名身份。
+首次构建会在当前用户的登录钥匙串中创建供本机开发使用的 `Kiri Local Development (io.github.magicismight.Kiri)` 代码签名身份。后续构建复用该身份，无需调整系统信任设置。也可以在首次构建前用环境变量 `KIRI_SIGN_IDENTITY` 指定现有签名身份。
+
+从 1.0 或 1.1 升级时，旧的临时签名可能导致系统开关已开但截图仍未获准。在「屏幕与系统音频录制」列表中选中旧 Kiri，点减号移除，再拖入已安装的新版并开启，按系统提示重新打开。快捷键设置会保留。
 
 ## 停用
 

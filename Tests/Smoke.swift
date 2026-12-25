@@ -3,6 +3,15 @@ import AppKit
 @main struct Smoke {
     @MainActor static func main() throws {
         _ = NSApplication.shared
+        if CommandLine.arguments.contains("--permission") {
+            NSApp.setActivationPolicy(.accessory)
+            Task { @MainActor in
+                try await permissionFlow()
+                exit(0)
+            }
+            NSApp.run()
+            return
+        }
         func check(_ image: CGImage, _ x: Int, _ y: Int, _ channel: Int) {
             let bitmap = NSBitmapImageRep(cgImage: image.convertedToSRGB())
             let color = bitmap.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
@@ -78,6 +87,37 @@ import AppKit
             "Passed crop, placement, 2× export, stitched displays, resize, undo/redo, native views, mark editing and connectors"
         )
     }
+    @MainActor static func permissionFlow() async throws {
+        var allowed = false
+        var checks = 0
+        var trials = 0
+        let panel = PermissionPanel(hasAccess: {
+            checks += 1
+            return allowed
+        })
+        panel.alphaValue = 0
+        panel.ignoresMouseEvents = true
+        panel.onTrial = { trials += 1 }
+        panel.present(retry: true)
+        let buttons = panel.contentView!.subviews.compactMap { $0 as? NSButton }
+        panel.dismissIfGranted()
+        precondition(panel.isVisible && checks == 1)
+        buttons.first(where: { $0.title == "试截" })!.performClick(nil)
+        precondition(trials == 1)
+        allowed = true
+        for _ in 0..<30 where panel.isVisible {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        precondition(!panel.isVisible && trials == 1)
+        let n = checks
+        try await Task.sleep(for: .milliseconds(1100))
+        precondition(checks == n)
+        panel.present()
+        panel.dismissIfGranted()
+        precondition(!panel.isVisible)
+        print("Passed denied, trial, simulated grant, automatic dismissal, idle stop and focus refresh")
+    }
+
     @MainActor static func exerciseSelection(_ s: Session) throws {
         func drag(_ a: CGPoint, _ b: CGPoint) {
             s.down(at: a)
