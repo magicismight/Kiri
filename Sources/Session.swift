@@ -19,17 +19,16 @@ import UniformTypeIdentifiers
     var color = NSColor.systemRed
     var width: CGFloat = 3
     var fontSize: CGFloat = 24
+    var border: NSColor?
+    var borderWidth: CGFloat = 2
+    var arrowStyle: ArrowStyle = .straight
     var field: NSTextField?
     var typing: Mark?
     var loading = false
     var finished = false
     lazy var bar = Toolbar(self)
     private var monitor: Any?
-    private var anchor: CGPoint?
-    private var original: Artwork?
-    private var handle: Int?
-    private var moving = false
-    private var drawingRect = false
+    var gesture: Gesture?
     private var previous = NSWorkspace.shared.frontmostApplication
 
     init(_ screens: [Display]) {
@@ -75,7 +74,7 @@ import UniformTypeIdentifiers
     func updatePointer() {
         let p = NSEvent.mouseLocation
         pointer = CGPoint(x: round(p.x), y: round(height - p.y))
-        if art == nil && anchor == nil {
+        if art == nil && gesture == nil {
             let rect = targets.first { $0.rect.contains(pointer) }?.rect
             if hover != rect {
                 hover = rect
@@ -88,7 +87,7 @@ import UniformTypeIdentifiers
 
     func refresh() {
         redraw()
-        guard let art, anchor == nil, !loading else {
+        guard let art, gesture == nil, !loading else {
             bar.removeFromSuperview()
             return
         }
@@ -100,6 +99,7 @@ import UniformTypeIdentifiers
             return area(a) < area(b)
         }
         guard let view = panel?.canvas else { return }
+        bar.update()
         let screen = view.display.rect
         let r = art.rect.intersection(screen).offsetBy(dx: -screen.minX, dy: -screen.minY)
         let w = bar.frame.width
@@ -110,7 +110,6 @@ import UniformTypeIdentifiers
             ? r.maxY + 9
             : (r.minY > h + 12 ? r.minY - h - 9 : min(view.bounds.height - h - 8, max(6, r.maxY - h - 10)))
         bar.setFrameOrigin(CGPoint(x: x, y: y))
-        bar.update()
         if bar.superview !== view {
             bar.removeFromSuperview()
             view.addSubview(bar)
@@ -128,6 +127,7 @@ import UniformTypeIdentifiers
         commitText()
         guard let old = past.popLast(), let art else { return }
         future.append(art)
+        tool = .select
         self.art = old
         refresh()
     }
@@ -135,6 +135,7 @@ import UniformTypeIdentifiers
     func redo() {
         guard let next = future.popLast(), let art else { return }
         past.append(art)
+        tool = .select
         self.art = next
         refresh()
     }
@@ -146,6 +147,7 @@ import UniformTypeIdentifiers
 
     func pick(_ tool: Tool) {
         commitText()
+        art?.selection = nil
         self.tool = tool
         refresh()
     }
@@ -162,11 +164,17 @@ import UniformTypeIdentifiers
     }
 
     func selectWindow(at p: CGPoint) {
-        guard let target = targets.first(where: { $0.rect.contains(p) }) else {
+        guard let index = targets.firstIndex(where: { $0.rect.contains(p) }) else {
             if let screen = currentPanel?.canvas.display { select(screen.rect) }
             return
         }
+        let target = targets[index]
         let rect = target.rect.intersection(desktop)
+        // A visible window is already in the frozen frame. Recapturing after activation can lose transient UI.
+        guard targets[..<index].contains(where: { $0.rect.intersects(rect) }) else {
+            select(rect)
+            return
+        }
         let scale = Artwork(rect: rect).scale(on: screens)
         loading = true
         select(rect)
@@ -179,118 +187,66 @@ import UniformTypeIdentifiers
         }
     }
 
-    func hitHandle(_ p: CGPoint) -> Int? {
-        art?.rect.handles.enumerated().first(where: { i, q in i != 4 && abs(q.x - p.x) <= 6 && abs(q.y - p.y) <= 6
-        })?.offset
-    }
-
-    func down() {
-        guard !loading else { return }
-        commitText()
-        updatePointer()
-        let p = pointer
-        original = art
-        handle = hitHandle(p)
-        moving = false
-        drawingRect = false
-        if handle == nil {
-            if let art, art.rect.contains(p) {
-                if tool == .select {
-                    moving = true
-                } else {
-                    let mark = Mark(tool: tool, color: color, width: width, fontSize: fontSize, points: [p])
-                    if tool == .text {
-                        startText(mark)
-                        return
-                    }
-                    draft = mark
-                }
-            } else {
-                guard limit.contains(p) else { return }
-                drawingRect = true
-            }
-        }
-        anchor = p
-        hover = nil
-        bar.removeFromSuperview()
-        redraw()
-    }
-
-    func drag() {
-        guard let a = anchor else { return }
-        updatePointer()
-        let p = limit.clamp(pointer)
-        if drawingRect {
-            let rect = CGRect(from: a, to: p)
-            art = Artwork(rect: rect, marks: original?.marks ?? [])
-        } else if let handle, let original {
-            art?.rect = original.rect.resized(at: handle, to: p)
-        } else if moving, let r = original?.rect {
-            let dx = max(limit.minX - r.minX, min(limit.maxX - r.maxX, p.x - a.x))
-            let dy = max(limit.minY - r.minY, min(limit.maxY - r.maxY, p.y - a.y))
-            art?.rect = r.offsetBy(dx: dx, dy: dy)
-        } else if let rect = art?.rect {
-            if tool == .pen { draft?.points.append(rect.clamp(p)) } else { draft?.points = [a, rect.clamp(p)] }
-        }
-        redraw()
-    }
-
-    func up() {
-        guard let a = anchor else { return }
-        drag()
-        anchor = nil
-        defer {
-            original = nil
-            draft = nil
+    func put(_ mark: Mark) {
+        guard var next = art else { return }
+        tool = .select
+        if next.selected == mark {
             refresh()
+            return
         }
-        if let draft, var next = art {
-            next.marks.append(draft)
-            change(next)
-        } else if drawingRect && abs(pointer.x - a.x) < 3 && abs(pointer.y - a.y) < 3 {
-            art = original
-            if original == nil { selectWindow(at: a) }
-        } else if let rect = art?.rect, rect.width >= 2, rect.height >= 2,
-            screens.contains(where: { $0.rect.intersects(rect) })
-        {
-            if let original, original.rect != rect {
-                past.append(original)
-                future.removeAll()
-            }
-        } else {
-            art = original
-        }
+        next.replace(mark)
+        change(next)
+    }
+
+    func deleteSelection() {
+        guard var next = art, next.selection != nil else { return }
+        next.deleteSelection()
+        change(next)
+    }
+
+    func nudge(_ dx: CGFloat, _ dy: CGFloat) {
+        guard let art, var mark = art.selected else { return }
+        mark.move(dx: dx, dy: dy, within: art.rect)
+        put(mark)
     }
 
     func startText(_ mark: Mark) {
-        guard let canvas = currentPanel?.canvas, let p = mark.points.first, let rect = art?.rect else { return }
-        let field = NSTextField(string: "")
+        guard let p = mark.points.first, let rect = art?.rect,
+            let canvas = panels.first(where: { $0.canvas.display.rect.contains(p) })?.canvas
+                ?? currentPanel?.canvas
+        else { return }
+        let field = NSTextField(string: mark.text)
         field.isBordered = false
         field.drawsBackground = false
-        field.font = .systemFont(ofSize: fontSize, weight: .semibold)
-        field.textColor = color
+        field.font = mark.font
+        field.textColor = mark.color
         field.focusRingType = .none
         field.lineBreakMode = .byClipping
         field.cell?.isScrollable = true
         field.frame = CGRect(
             x: p.x - canvas.display.rect.minX - 2, y: p.y - canvas.display.rect.minY,
-            width: max(28, min(rect.maxX, canvas.display.rect.maxX) - p.x + 2), height: ceil(fontSize * 1.4))
+            width: max(28, min(rect.maxX, canvas.display.rect.maxX) - p.x + 2), height: ceil(mark.fontSize * 1.4))
         self.field = field
         typing = mark
         canvas.addSubview(field)
-        canvas.window?.makeKeyAndOrderFront(nil)
+        if canvas.window?.isVisible == true { canvas.window?.makeKey() }
         canvas.window?.makeFirstResponder(field)
+        refresh()
     }
 
     func commitText(cancel: Bool = false) {
         guard let field, var mark = typing else { return }
-        mark.text = field.stringValue
+        mark.text = field.currentEditor()?.string ?? field.stringValue
         self.field = nil
         typing = nil
         field.removeFromSuperview()
-        if !cancel, !mark.text.isEmpty, var next = art {
-            next.marks.append(mark)
-            change(next)
+        tool = .select
+        if !cancel, !mark.text.isEmpty {
+            put(mark)
+        } else if !cancel, mark.id == art?.selection {
+            deleteSelection()
+        } else if !finished {
+            refresh()
         }
     }
 
@@ -322,10 +278,37 @@ import UniformTypeIdentifiers
             return false
         }
         if event.keyCode == 53 {
-            finish()
+            if let gesture {
+                art = gesture.original
+                self.gesture = nil
+                draft = nil
+                refresh()
+            } else if art?.selection != nil || tool != .select {
+                pick(.select)
+            } else {
+                finish()
+            }
             return true
         }
-        guard !loading, anchor == nil else { return true }
+        guard !loading, gesture == nil else { return true }
+        if !cmd, art?.selection != nil {
+            let step: CGFloat = shift ? 10 : 1
+            switch event.keyCode {
+            case 123:
+                nudge(-step, 0)
+                return true
+            case 124:
+                nudge(step, 0)
+                return true
+            case 125:
+                nudge(0, step)
+                return true
+            case 126:
+                nudge(0, -step)
+                return true
+            default: break
+            }
+        }
         if cmd {
             switch key {
             case "a":
@@ -351,7 +334,7 @@ import UniformTypeIdentifiers
             case "p": pick(.pen)
             case "t": pick(.text)
             case "\r", "\u{3}": output(save: false)
-            case "\u{7f}": clear()
+            case "\u{7f}", "\u{f728}": if shift { clear() } else { deleteSelection() }
             default: return false
             }
         }

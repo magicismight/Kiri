@@ -1,0 +1,34 @@
+import AppKit
+
+// macOS can relaunch Kiri outside the login agent after screen capture approval.
+let path = CommandLine.arguments[1]
+let instances = NSRunningApplication.runningApplications(withBundleIdentifier: "io.github.magicismight.Kiri")
+    .filter { $0.bundleURL?.path == path }
+if instances.isEmpty { exit(0) }
+guard
+    let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+        as? [[String: Any]]
+else {
+    print("无法确认 Kiri 的窗口状态。")
+    exit(1)
+}
+for app in instances {
+    if windows.contains(where: {
+        ($0[kCGWindowOwnerPID as String] as? Int32) == app.processIdentifier
+            && ($0[kCGWindowLayer as String] as? Int) == NSWindow.Level.statusBar.rawValue + 1
+    }) {
+        print("请先完成当前截图，再更新 Kiri。")
+        exit(1)
+    }
+}
+for app in instances {
+    app.terminate()
+    let deadline = Date().addingTimeInterval(5)
+    while !app.isTerminated && Date() < deadline {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+    }
+    if !app.isTerminated {
+        print("Kiri 仍在运行，未替换应用。")
+        exit(1)
+    }
+}

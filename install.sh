@@ -16,6 +16,7 @@ fi
 if [[ "${1:-}" != --built ]]; then ./build.sh; fi
 codesign --verify --strict .build/Kiri.app
 mkdir -p "$HOME/Applications" "$HOME/Library/LaunchAgents"
+if [[ -d "$app" ]]; then xcrun swift Resources/Stop.swift "$app"; fi
 if launchctl print "$domain/$label" >/dev/null 2>&1; then
     launchctl bootout "$domain/$label"
 fi

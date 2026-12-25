@@ -65,7 +65,7 @@ import AppKit
         let overlay = Overlay(display: screen, session: s)
         s.panels = [overlay]
         s.select(CGRect(x: -705, y: 36, width: 620, height: 260))
-        s.pick(.arrow)
+        try exerciseSelection(s)
         if CommandLine.arguments.contains("--preview") {
             for (name, view) in [("permission", permission.contentView!), ("overlay", overlay.canvas)] {
                 let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
@@ -74,8 +74,101 @@ import AppKit
                     to: URL(fileURLWithPath: ".build/\(name).png"))
             }
         }
-        print("Passed crop, placement, 2× export, stitched displays, resize, undo/redo, native views")
+        print(
+            "Passed crop, placement, 2× export, stitched displays, resize, undo/redo, native views, mark editing and connectors"
+        )
     }
+    @MainActor static func exerciseSelection(_ s: Session) throws {
+        func drag(_ a: CGPoint, _ b: CGPoint) {
+            s.down(at: a)
+            s.drag(to: CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2))
+            s.up(at: b)
+        }
+        func enter(_ text: String) {
+            let field = s.field!
+            if let editor = field.currentEditor() { editor.string = text } else { field.stringValue = text }
+            s.commitText()
+        }
+
+        let frame = s.art!.rect
+        s.pick(.box)
+        let a = CGPoint(x: -340, y: 135)
+        let b = CGPoint(x: -190, y: 230)
+        drag(a, b)
+        let box = s.art!.selected!
+        precondition(box.tool == .box && s.tool == .select)
+        let corner = box.outerBounds.insetBy(dx: -4, dy: -4).origin
+        drag(corner, CGPoint(x: corner.x - 10, y: corner.y))
+        precondition(s.art!.selected!.bounds.minX == a.x - 10)
+        s.undo()
+        precondition(s.art!.selected == box)
+
+        let p = CGPoint(x: -600, y: 95)
+        s.pick(.text)
+        s.down(at: p)
+        enter("Kiri")
+        precondition(s.art!.selected?.text == "Kiri" && s.tool == .select)
+        s.apply(.border(.black))
+        s.apply(.color(.white))
+        s.apply(.borderWidth(4))
+        s.apply(.fontSize(28))
+        let label = s.art!.selected!
+        precondition(label.color == .white && label.border == .black && label.width == 4 && label.fontSize == 28)
+        precondition(s.art!.marks.first == box)
+        let target = Side.left.point(on: box.outerBounds)
+        for side in Side.allCases {
+            let port = side.point(on: label.outerBounds, outset: 4)
+            drag(port, target)
+            let line = s.art!.selected!
+            precondition(line.tool == .arrow && s.tool == .select)
+            precondition(line.start == Connection(id: label.id, side: side))
+            precondition(line.end == Connection(id: box.id, side: .left))
+            precondition(line.points == [side.point(on: label.outerBounds), target])
+            s.undo()
+            precondition(s.art!.selected == label)
+        }
+        drag(Side.right.point(on: label.outerBounds), target)
+        s.apply(.arrow(.elbow))
+        let arrow = s.art!.selected!
+        let mid = CGPoint(x: (arrow.points[0].x + target.x) / 2, y: (arrow.points[0].y + target.y) / 2)
+        precondition(arrow.contains(mid))
+        s.apply(.arrow(.curve))
+        precondition(s.art!.selected!.contains(mid))
+        s.undo()
+        precondition(s.art!.selected == arrow)
+        // Dragging a connected endpoint can detach it. Undo must also restore its binding.
+        drag(target, CGPoint(x: -390, y: 240))
+        precondition(s.art!.selected?.end == nil)
+        s.undo()
+        precondition(s.art!.selected == arrow)
+        let center = CGPoint(x: label.bounds.midX, y: label.bounds.midY)
+        drag(center, CGPoint(x: center.x, y: center.y + 20))
+        precondition(s.art!.rect == frame)
+        precondition(s.art!.marks.last!.points[0].y == arrow.points[0].y + 20)
+        s.undo()
+        s.down(at: center, clicks: 2)
+        enter("修改文字")
+        precondition(s.art!.marks.count == 3 && s.art!.selected!.id == label.id)
+        precondition(s.art!.marks.last!.points[0] == Side.right.point(on: s.art!.selected!.outerBounds))
+        s.deleteSelection()
+        precondition(s.art!.marks.count == 2 && s.art!.marks.last!.start == nil)
+        s.undo()
+        precondition(s.art!.marks.last!.start == arrow.start)
+        s.redo()
+        s.undo()
+
+        var copy = s.art!
+        let selected = copy.render(s.screens, window: nil)!
+        copy.selection = nil
+        let exported = copy.render(s.screens, window: nil)!
+        precondition(selected.dataProvider!.data! as Data == exported.dataProvider!.data! as Data)
+        s.pick(.pen)
+        drag(CGPoint(x: -630, y: 220), CGPoint(x: -490, y: 258))
+        precondition(s.art!.selected?.tool == .pen && s.tool == .select)
+        s.apply(.width(8))
+        precondition(s.art!.selected?.width == 8 && s.art!.marks.first == box)
+    }
+
 }
 
 extension CGImage {

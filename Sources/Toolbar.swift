@@ -1,12 +1,57 @@
 import AppKit
 
+enum Format {
+    case color(NSColor)
+    case width(CGFloat)
+    case fontSize(CGFloat)
+    case border(NSColor?)
+    case borderWidth(CGFloat)
+    case arrow(ArrowStyle)
+}
+
+extension Session {
+    func apply(_ format: Format) {
+        if var mark = art?.selected {
+            switch format {
+            case .color(let c): mark.color = c
+            case .width(let value): mark.width = value
+            case .fontSize(let size): mark.fontSize = size
+            case .border(let c): mark.border = c
+            case .borderWidth(let value):
+                mark.width = value
+                if mark.border == nil { mark.border = mark.color }
+            case .arrow(let style): mark.arrowStyle = style
+            }
+            put(mark)
+        } else {
+            switch format {
+            case .color(let c): color = c
+            case .width(let value): width = value
+            case .fontSize(let size): fontSize = size
+            case .border(let c): border = c
+            case .borderWidth(let value):
+                borderWidth = value
+                if border == nil { border = color }
+            case .arrow(let style): arrowStyle = style
+            }
+            bar.update()
+        }
+    }
+}
+
 @MainActor final class Toolbar: NSGlassEffectView {
+    private enum Action: Equatable {
+        case tool(Tool)
+        case color, width, size, border, style, undo, redo, clear, cancel, save, copy
+    }
     private let strip = NSView()
-    weak var session: Session?
-    private var buttons: [NSButton] = []
+    private weak var session: Session?
+    private var buttons: [(Action, NSButton)] = []
     private var offset: CGFloat = 6
-    private let palette: [NSColor] = [
-        .systemRed, .systemOrange, .systemYellow, .systemGreen, .systemBlue, .systemPurple, .white, .black,
+    private var layoutTool: Tool?
+    private let palette: [(String, NSColor)] = [
+        ("红", .systemRed), ("橙", .systemOrange), ("黄", .systemYellow), ("绿", .systemGreen),
+        ("蓝", .systemBlue), ("紫", .systemPurple), ("白", .white), ("黑", .black),
     ]
 
     init(_ session: Session) {
@@ -14,24 +59,38 @@ import AppKit
         super.init(frame: CGRect(x: 0, y: 0, width: 10, height: 44))
         cornerRadius = 22
         contentView = strip
-        for tool in Tool.allCases { add(tool.rawValue, tool.hint) }
-        divider()
-        add("circle.fill", "颜色")
-        add("lineweight", "线条粗细")
-        add("textformat.size", "字号")
-        divider()
-        add("arrow.uturn.backward", "撤销 · ⌘Z")
-        add("arrow.uturn.forward", "重做 · ⇧⌘Z")
-        add("eraser", "清空标注 · Delete")
-        divider()
-        add("xmark", "取消 · Esc")
-        add("square.and.arrow.down", "存储 PNG · ⌘S")
-        add("doc.on.doc.fill", "复制 · ⌘C 或回车")
-        frame.size.width = offset + 6
-        strip.frame = bounds
+        update()
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    private func layout(for tool: Tool) {
+        layoutTool = tool
+        offset = 6
+        strip.subviews.forEach { $0.removeFromSuperview() }
+        buttons.removeAll()
+        for t in Tool.allCases { add(.tool(t), t.rawValue, t.hint) }
+        divider()
+        add(.color, "circle.fill", tool == .text ? "文字颜色" : "颜色")
+        if tool == .text {
+            add(.border, "character.textbox", "文字边框")
+            add(.size, "textformat.size", "字号")
+        } else {
+            add(.width, "lineweight", "线条粗细")
+            if tool == .arrow { add(.style, "arrow.right", "箭头样式") }
+            if tool == .select { add(.size, "textformat.size", "字号") }
+        }
+        divider()
+        add(.undo, "arrow.uturn.backward", "撤销 · ⌘Z")
+        add(.redo, "arrow.uturn.forward", "重做 · ⇧⌘Z")
+        add(.clear, "eraser", "清空标注 · ⇧Delete")
+        divider()
+        add(.cancel, "xmark", "取消截图")
+        add(.save, "square.and.arrow.down", "存储 PNG · ⌘S")
+        add(.copy, "doc.on.doc.fill", "复制 · ⌘C 或回车")
+        frame.size.width = offset + 6
+        strip.frame = bounds
+    }
 
     private func divider() {
         let line = NSBox(frame: CGRect(x: offset + 4, y: 12, width: 1, height: 20))
@@ -40,7 +99,7 @@ import AppKit
         offset += 9
     }
 
-    private func add(_ name: String, _ hint: String) {
+    private func add(_ action: Action, _ name: String, _ hint: String) {
         let symbol =
             NSImage(systemSymbolName: name, accessibilityDescription: hint) ?? NSImage(
                 named: NSImage.actionTemplateName)!
@@ -56,86 +115,114 @@ import AppKit
         b.layer?.cornerRadius = 16
         b.toolTip = hint
         b.tag = buttons.count
-        buttons.append(b)
+        buttons.append((action, b))
         strip.addSubview(b)
         offset += 34
     }
 
     func update() {
         guard let s = session else { return }
-        for b in buttons {
-            let i = b.tag
-            let selected = i < Tool.allCases.count && Tool.allCases[i] == s.tool
+        let mark = s.typing ?? s.art?.selected
+        let tool = mark?.tool ?? s.tool
+        if layoutTool != tool { layout(for: tool) }
+        for (action, b) in buttons {
+            let selected = action == .tool(s.tool)
             b.layer?.backgroundColor =
                 (selected
                 ? NSColor.controlAccentColor.withAlphaComponent(0.20)
-                : i == 13 ? NSColor.controlAccentColor : NSColor.clear)
-                .cgColor
-            switch i {
-            case 8: b.isEnabled = !s.past.isEmpty
-            case 9: b.isEnabled = !s.future.isEmpty
-            case 10: b.isEnabled = !(s.art?.marks.isEmpty ?? true)
+                : action == .copy ? NSColor.controlAccentColor : NSColor.clear).cgColor
+            b.contentTintColor = action == .copy ? .white : selected ? .controlAccentColor : .labelColor
+            switch action {
+            case .color: b.contentTintColor = mark?.color ?? s.color
+            case .border:
+                if let c = mark == nil ? s.border : mark?.border { b.contentTintColor = c }
+            case .style:
+                let style = mark?.arrowStyle ?? s.arrowStyle
+                b.image = NSImage(systemSymbolName: style.symbol, accessibilityDescription: style.rawValue)
+            case .undo: b.isEnabled = !s.past.isEmpty || s.typing != nil
+            case .redo: b.isEnabled = !s.future.isEmpty
+            case .clear: b.isEnabled = !(s.art?.marks.isEmpty ?? true) || s.typing != nil
             default: break
             }
-            b.contentTintColor = i == 5 ? s.color : i == 13 ? .white : selected ? .controlAccentColor : .labelColor
         }
     }
 
-    @objc func pressed(_ button: NSButton) {
+    @objc private func pressed(_ button: NSButton) {
         guard let s = session else { return }
+        let action = buttons[button.tag].0
         s.commitText()
-        switch button.tag {
-        case 0..<5: s.pick(Tool.allCases[button.tag])
-        case 5...7: menu(button)
-        case 8: s.undo()
-        case 9: s.redo()
-        case 10: s.clear()
-        case 11: s.finish()
-        case 12: s.output(save: true)
-        case 13: s.output(save: false)
+        switch action {
+        case .tool(let tool): s.pick(tool)
+        case .undo: s.undo()
+        case .redo: s.redo()
+        case .clear: s.clear()
+        case .cancel: s.finish()
+        case .save: s.output(save: true)
+        case .copy: s.output(save: false)
+        default:
+            guard let b = buttons.first(where: { $0.0 == action })?.1 else { return }
+            menu(for: action, in: s).popUp(positioning: nil, at: CGPoint(x: 0, y: 0), in: b)
+        }
+    }
+
+    @objc private func chose(_ item: NSMenuItem) {
+        if let format = item.representedObject as? Format { session?.apply(format) }
+    }
+
+    private func menu(for action: Action, in s: Session) -> NSMenu {
+        let menu = NSMenu()
+        let mark = s.art?.selected
+        let border = mark == nil ? s.border : mark?.border
+        func item(_ title: String, _ value: Format, _ selected: Bool, image: NSImage? = nil, in list: NSMenu) {
+            let row = list.addItem(withTitle: title, action: #selector(chose), keyEquivalent: "")
+            row.target = self
+            row.representedObject = value
+            row.image = image
+            row.state = selected ? .on : .off
+        }
+        switch action {
+        case .border, .color:
+            if action == .border {
+                item("无边框", .border(nil), border == nil, in: menu)
+                let widths = NSMenu()
+                for w: CGFloat in [1, 2, 3, 4, 6, 8] {
+                    item("\(Int(w)) pt", .borderWidth(w), w == (mark?.width ?? s.borderWidth), in: widths)
+                }
+                menu.addItem(withTitle: "边框粗细", action: nil, keyEquivalent: "").submenu = widths
+                menu.addItem(.separator())
+            }
+            for (name, color) in palette {
+                let image = NSImage(size: CGSize(width: 18, height: 18), flipped: false) { _ in
+                    let path = NSBezierPath(ovalIn: CGRect(x: 1, y: 1, width: 16, height: 16))
+                    color.setFill()
+                    path.fill()
+                    NSColor.separatorColor.setStroke()
+                    path.stroke()
+                    return true
+                }
+                if action == .border {
+                    item(name, .border(color), border == color, image: image, in: menu)
+                } else {
+                    item(name, .color(color), color == (mark?.color ?? s.color), image: image, in: menu)
+                }
+            }
+        case .width:
+            for w: CGFloat in [1, 2, 3, 4, 6, 8, 12, 16] {
+                item("\(Int(w)) pt", .width(w), w == (mark?.width ?? s.width), in: menu)
+            }
+        case .size:
+            for size: CGFloat in [12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 80, 96] {
+                item("\(Int(size)) pt", .fontSize(size), size == (mark?.fontSize ?? s.fontSize), in: menu)
+            }
+        case .style:
+            for style in ArrowStyle.allCases {
+                item(
+                    style.rawValue, .arrow(style), style == (mark?.arrowStyle ?? s.arrowStyle),
+                    image: NSImage(systemSymbolName: style.symbol, accessibilityDescription: style.rawValue),
+                    in: menu)
+            }
         default: break
         }
-    }
-
-    @objc func chose(_ item: NSMenuItem) {
-        guard let s = session else { return }
-        if let c = item.representedObject as? NSColor {
-            s.color = c
-        } else if item.tag == 6 {
-            s.width = CGFloat(Int(item.title) ?? 3)
-        } else {
-            s.fontSize = CGFloat(Int(item.title) ?? 24)
-        }
-        update()
-    }
-
-    private func menu(_ b: NSButton) {
-        guard let s = session else { return }
-        let menu = NSMenu()
-        let color = b.tag == 5
-        let values =
-            color
-            ? ["红", "橙", "黄", "绿", "蓝", "紫", "白", "黑"]
-            : (b.tag == 6 ? [1, 2, 3, 4, 6, 8, 12, 16] : [12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 80, 96]).map(
-                String.init)
-        for (i, title) in values.enumerated() {
-            let item = menu.addItem(withTitle: title, action: #selector(chose), keyEquivalent: "")
-            item.target = self
-            item.tag = b.tag
-            if color {
-                let c = palette[i]
-                item.representedObject = c
-                let image = NSImage(size: CGSize(width: 18, height: 18))
-                image.lockFocus()
-                c.setFill()
-                NSBezierPath(ovalIn: CGRect(x: 1, y: 1, width: 16, height: 16)).fill()
-                image.unlockFocus()
-                item.image = image
-                if s.color == c { item.state = .on }
-            } else if Int(title) == Int(b.tag == 6 ? s.width : s.fontSize) {
-                item.state = .on
-            }
-        }
-        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: 0), in: b)
+        return menu
     }
 }

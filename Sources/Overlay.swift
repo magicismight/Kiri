@@ -37,7 +37,12 @@ import AppKit
     override func mouseMoved(with event: NSEvent) {
         guard let session else { return }
         session.updatePointer()
-        if let i = session.hitHandle(session.pointer) {
+        if let control = session.control(at: session.pointer) {
+            switch control {
+            case .port: NSCursor.crosshair.set()
+            case .corner, .endpoint: NSCursor.openHand.set()
+            }
+        } else if let i = session.hitHandle(session.pointer) {
             if i == 1 || i == 7 {
                 NSCursor.resizeUpDown.set()
             } else if i == 3 || i == 5 {
@@ -47,7 +52,12 @@ import AppKit
             }
         } else if session.art?.rect.contains(session.pointer) == true {
             switch session.tool {
-            case .select: NSCursor.openHand.set()
+            case .select:
+                if session.art?.hit(session.pointer) != nil {
+                    NSCursor.openHand.set()
+                } else {
+                    NSCursor.arrow.set()
+                }
             case .text: NSCursor.iBeam.set()
             default: NSCursor.crosshair.set()
             }
@@ -55,12 +65,16 @@ import AppKit
             NSCursor.crosshair.set()
         }
     }
+    private func location(_ event: NSEvent) -> CGPoint {
+        let point = convert(event.locationInWindow, from: nil)
+        return CGPoint(x: round(display.rect.minX + point.x), y: round(display.rect.minY + point.y))
+    }
     override func mouseDown(with event: NSEvent) {
         window?.makeKey()
-        session?.down()
+        session?.down(at: location(event), clicks: event.clickCount)
     }
-    override func mouseDragged(with event: NSEvent) { session?.drag() }
-    override func mouseUp(with event: NSEvent) { session?.up() }
+    override func mouseDragged(with event: NSEvent) { session?.drag(to: location(event)) }
+    override func mouseUp(with event: NSEvent) { session?.up(at: location(event)) }
     override func rightMouseDown(with event: NSEvent) { session?.finish() }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -83,8 +97,27 @@ import AppKit
         if let r, !r.isEmpty {
             NSGraphicsContext.saveGraphicsState()
             r.clip()
-            for mark in session.art?.marks ?? [] { mark.draw() }
-            session.draft?.draw()
+            if let art = session.art {
+                for mark in art.marks where mark.id != session.typing?.id {
+                    mark.draw(highlighted: mark.id == art.selection && session.draft == nil)
+                }
+                session.draft?.draw()
+                if session.typing == nil {
+                    if let selected = art.selected, session.draft == nil {
+                        drawSelection(selected)
+                    }
+                    if session.draft?.tool == .arrow || session.changingEndpoint {
+                        let arrow = session.draft ?? art.selected
+                        for mark in art.marks where mark.acceptsConnections {
+                            if mark.outerBounds.insetBy(dx: -16, dy: -16).contains(session.pointer)
+                                || mark.id == arrow?.start?.id || mark.id == arrow?.end?.id
+                            {
+                                ports(mark, arrow: arrow)
+                            }
+                        }
+                    }
+                }
+            }
             NSGraphicsContext.restoreGraphicsState()
             blue.setStroke()
             let edge = NSBezierPath(rect: r.insetBy(dx: -0.5, dy: -0.5))
@@ -113,6 +146,55 @@ import AppKit
         } else if session.loading {
             badge("正在截取窗口…", at: CGPoint(x: screen.midX, y: screen.midY), centered: true)
         }
+    }
+
+    private func dot(_ p: CGPoint, active: Bool = false) {
+        let radius: CGFloat = active ? 6 : 4.5
+        let circle = NSBezierPath(
+            ovalIn: CGRect(x: p.x - radius, y: p.y - radius, width: 2 * radius, height: 2 * radius))
+        NSColor.controlAccentColor.setFill()
+        NSColor.white.setStroke()
+        circle.lineWidth = 1.5
+        circle.fill()
+        circle.stroke()
+    }
+
+    private func ports(_ mark: Mark, arrow: Mark? = nil) {
+        let rect = mark.outerBounds
+        for side in Side.allCases {
+            let link = Connection(id: mark.id, side: side)
+            let active = arrow?.start == link || arrow?.end == link
+            dot(side.point(on: rect, outset: arrow == nil ? 4 : 0), active: active)
+        }
+    }
+
+    private func drawSelection(_ mark: Mark) {
+        if mark.tool == .arrow {
+            for p in mark.points { dot(p) }
+            return
+        }
+        let rect = mark.outerBounds.insetBy(dx: -4, dy: -4)
+        let frame = NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3)
+        NSColor.white.withAlphaComponent(0.75).setStroke()
+        frame.lineWidth = 2
+        frame.stroke()
+        NSColor.controlAccentColor.setStroke()
+        frame.lineWidth = 1.25
+        frame.setLineDash([4, 3], count: 2, phase: 0)
+        frame.stroke()
+        if mark.tool == .box {
+            let handles = rect.handles
+            for i in [0, 2, 6, 8] {
+                let p = handles[i]
+                let square = NSBezierPath(
+                    roundedRect: CGRect(x: p.x - 3.5, y: p.y - 3.5, width: 7, height: 7), xRadius: 1.5,
+                    yRadius: 1.5)
+                NSColor.white.setFill()
+                square.fill()
+                square.stroke()
+            }
+        }
+        if mark.acceptsConnections { ports(mark) }
     }
 
     func badge(_ text: String, at point: CGPoint, centered: Bool = false) {

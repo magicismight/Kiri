@@ -1,14 +1,14 @@
 import AppKit
 
 enum Tool: String, CaseIterable {
-    case select = "crop"
+    case select = "cursorarrow"
     case box = "rectangle"
     case arrow = "arrow.up.right"
     case pen = "pencil.tip"
     case text = "textformat"
     var hint: String {
         switch self {
-        case .select: "移动或重新框选 · V"
+        case .select: "选择或移动 · V"
         case .box: "矩形 · R"
         case .arrow: "箭头 · A"
         case .pen: "手绘 · P"
@@ -17,56 +17,148 @@ enum Tool: String, CaseIterable {
     }
 }
 
-struct Mark {
+struct Mark: Equatable {
+    let id = UUID()
     let tool: Tool
-    let color: NSColor
-    let width: CGFloat
-    let fontSize: CGFloat
+    var color: NSColor
+    var width: CGFloat
+    var fontSize: CGFloat
     var points: [CGPoint]
     var text = ""
+    var border: NSColor?
+    var arrowStyle: ArrowStyle = .straight
+    var start: Connection?
+    var end: Connection?
 
-    @MainActor func draw() {
-        guard let a = points.first, let b = points.last else { return }
-        color.set()
-        let path = NSBezierPath()
-        path.lineJoinStyle = .round
-        path.lineCapStyle = .round
-        path.lineWidth = width
+    var acceptsConnections: Bool { tool == .box || tool == .text }
+    var font: NSFont { .systemFont(ofSize: fontSize, weight: .semibold) }
+    var bounds: CGRect {
+        guard let a = points.first, let b = points.last else { return .null }
         switch tool {
-        case .box: path.appendRect(CGRect(from: a, to: b))
-        case .arrow:
-            let length = hypot(b.y - a.y, b.x - a.x)
-            guard length > 0 else { return }
-            let angle = atan2(b.y - a.y, b.x - a.x)
-            let head = min(length * 0.6, max(12, width * 4.5))
-            path.move(to: a)
-            path.line(to: b)
-            for delta in [-0.5, 0.5] {
-                path.move(to: b)
-                path.line(to: CGPoint(x: b.x - head * cos(angle + delta), y: b.y - head * sin(angle + delta)))
-            }
-        case .pen:
-            if points.count == 1 {
-                NSBezierPath(ovalIn: CGRect(x: a.x - width / 2, y: a.y - width / 2, width: width, height: width))
-                    .fill()
-            }
-            path.move(to: a)
-            for p in points.dropFirst() { path.line(to: p) }
         case .text:
-            (text as NSString).draw(
-                at: a,
-                withAttributes: [
-                    .foregroundColor: color, .font: NSFont.systemFont(ofSize: fontSize, weight: .semibold),
-                ])
-        case .select: break
+            let size = (text as NSString).size(withAttributes: [.font: font])
+            return CGRect(origin: a, size: CGSize(width: ceil(size.width), height: ceil(size.height))).insetBy(
+                dx: -6, dy: -4)
+        case .box: return CGRect(from: a, to: b)
+        case .pen where points.count == 1: return CGRect(origin: a, size: .zero)
+        case .pen, .arrow: return path.bounds
+        case .select: return .null
         }
-        path.stroke()
+    }
+
+    private var path: NSBezierPath {
+        guard let a = points.first, let b = points.last else { return NSBezierPath() }
+        switch tool {
+        case .box: return NSBezierPath(rect: CGRect(from: a, to: b))
+        case .text: return NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5)
+        case .arrow: return arrowPath(from: a, to: b)
+        case .pen, .select:
+            let stroke = NSBezierPath()
+            stroke.move(to: a)
+            for p in points.dropFirst() { stroke.line(to: p) }
+            return stroke
+        }
+    }
+
+    var outerBounds: CGRect {
+        let margin = tool == .text && border == nil ? 0 : width / 2
+        return bounds.insetBy(dx: -margin, dy: -margin)
+    }
+
+    func contains(_ point: CGPoint) -> Bool {
+        if tool == .text { return outerBounds.insetBy(dx: -2, dy: -2).contains(point) }
+        guard let a = points.first else { return false }
+        if a.distance(to: point) <= width / 2 + 4 { return true }
+        let stroke = path
+        guard stroke.bounds.insetBy(dx: -width / 2 - 4, dy: -width / 2 - 4).contains(point) else { return false }
+        return stroke.cgPath.copy(strokingWithWidth: width + 8, lineCap: .round, lineJoin: .round, miterLimit: 1)
+            .contains(point)
+    }
+
+    mutating func move(dx: CGFloat, dy: CGFloat, within rect: CGRect) {
+        let r = outerBounds
+        let x = min(max(0, rect.maxX - r.maxX), max(min(0, rect.minX - r.minX), dx))
+        let y = min(max(0, rect.maxY - r.maxY), max(min(0, rect.minY - r.minY), dy))
+        guard x != 0 || y != 0 else { return }
+        points = points.map { CGPoint(x: $0.x + x, y: $0.y + y) }
+        start = nil
+        end = nil
+    }
+
+    @MainActor func draw(highlighted: Bool = false) {
+        guard let a = points.first else { return }
+        if tool == .text {
+            (text as NSString).draw(at: a, withAttributes: [.foregroundColor: color, .font: font])
+            guard border != nil else { return }
+        }
+        let stroke = path
+        stroke.lineJoinStyle = .round
+        stroke.lineCapStyle = .round
+        if highlighted && (tool == .arrow || tool == .pen) {
+            NSColor.controlAccentColor.withAlphaComponent(0.32).setStroke()
+            stroke.lineWidth = width + 7
+            stroke.stroke()
+        }
+        (border ?? color).set()
+        if tool == .pen && points.count == 1 {
+            NSBezierPath(ovalIn: CGRect(x: a.x - width / 2, y: a.y - width / 2, width: width, height: width))
+                .fill()
+        }
+        stroke.lineWidth = width
+        stroke.stroke()
     }
 }
 
 struct Artwork {
     var rect: CGRect
     var marks: [Mark] = []
+    var selection: UUID?
+    var selected: Mark? { marks.first { $0.id == selection } }
+
+    func hit(_ p: CGPoint) -> Mark? {
+        guard rect.contains(p) else { return nil }
+        // A surrounding rectangle should not swallow clicks on the marks inside it.
+        return marks.last { $0.contains(p) } ?? marks.last { $0.tool == .box && $0.bounds.contains(p) }
+    }
+
+    func connection(near p: CGPoint, excluding id: UUID?) -> Connection? {
+        for mark in marks.reversed() where mark.acceptsConnections && mark.id != id {
+            let r = mark.outerBounds
+            guard r.insetBy(dx: -14, dy: -14).contains(p) else { continue }
+            for side in Side.allCases where side.point(on: r).distance(to: p) <= 12 {
+                return Connection(id: mark.id, side: side)
+            }
+        }
+        return nil
+    }
+
+    func resolve(_ connection: Connection?) -> CGPoint? {
+        guard let connection, let mark = marks.first(where: { $0.id == connection.id && $0.acceptsConnections })
+        else { return nil }
+        return connection.side.point(on: mark.outerBounds)
+    }
+
+    mutating func replace(_ mark: Mark) {
+        if let i = marks.firstIndex(where: { $0.id == mark.id }) { marks[i] = mark } else { marks.append(mark) }
+        selection = mark.id
+        if mark.acceptsConnections {
+            let rect = mark.outerBounds
+            for i in marks.indices {
+                if let link = marks[i].start, link.id == mark.id { marks[i].points[0] = link.side.point(on: rect) }
+                if let link = marks[i].end, link.id == mark.id { marks[i].points[1] = link.side.point(on: rect) }
+            }
+        }
+    }
+
+    mutating func deleteSelection() {
+        guard let selection else { return }
+        marks.removeAll { $0.id == selection }
+        for i in marks.indices {
+            if marks[i].start?.id == selection { marks[i].start = nil }
+            if marks[i].end?.id == selection { marks[i].end = nil }
+        }
+        self.selection = nil
+    }
 
     func scale(on displays: [Display]) -> CGFloat {
         displays.filter { $0.rect.intersects(rect) }.map(\.scale).max() ?? 1
