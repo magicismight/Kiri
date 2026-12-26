@@ -14,7 +14,7 @@ struct AgentMark: Codable, Sendable {
             marks.count <= 512
         else {
             throw AgentError(
-                "invalid_marks", "Expected a JSON array of up to 512 marks (1 MiB max). See kiri help.")
+                "invalid_marks", "Expected a JSON array of up to 512 marks (1 MiB max). See kiri help marks.")
         }
         return marks
     }

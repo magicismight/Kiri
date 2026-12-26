@@ -3,6 +3,7 @@ import AppKit
 @main struct Smoke {
     @MainActor static func main() throws {
         _ = NSApplication.shared
+        try exerciseDiscovery()
         if CommandLine.arguments.contains("--agent") || CommandLine.arguments.contains("--handoff") {
             NSApp.setActivationPolicy(.accessory)
             Task { @MainActor in

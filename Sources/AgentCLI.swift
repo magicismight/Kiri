@@ -120,34 +120,14 @@ struct AgentError: Error {
     static func execute(_ arguments: [String]) async throws -> Object {
         var args = arguments[...]
         if args.first == "--json" { args = args.dropFirst() }
+        if args.last == "--json" { args = args.dropLast() }
+        if let help = try discover(args) { return help }
         let command = args.popFirst() ?? "help"
-        let usage = AgentError("invalid_arguments", "Run kiri help for commands and examples.")
+        let usage = AgentError("invalid_arguments", "Run kiri --help or kiri ACTION --help for usage.")
         switch command {
-        case "schema", "--schema": return schema
-        case "help", "--help", "-h":
-            return [
-                "version": version,
-                "commands": [
-                    "schema", "status", "displays", "windows [--app NAME]",
-                    "capture [--front | --window ID | --display ID | --region X,Y,W,H | --all] [--native] [--marks JSON] [-o FILE.png]",
-                    "annotate FILE.png --marks JSON [-o FILE.png]",
-                ],
-                "coordinates":
-                    "Top-left origin. Capture regions use global screen points. Marks use output pixels. Default is 1 pixel per point.",
-                "marks":
-                    "Pass an array or use --marks - for stdin. Colors are #RRGGBB or named colors. Optional width, size, text border, line background and style (straight, elbow, curve).",
-                "examples": [
-                    ["type": "rect", "rect": [20, 40, 120, 60], "color": "#FF453A"],
-                    [
-                        "type": "arrow", "from": [260, 160], "to": [140, 100], "text": "Save",
-                        "background": "white",
-                    ],
-                    ["type": "line", "from": [40, 130], "to": [140, 130]],
-                    ["type": "text", "at": [20, 10], "text": "Step 1", "size": 18],
-                    ["type": "pen", "points": [[12, 12], [20, 20], [30, 16]]],
-                ] as [Object],
-            ]
-        case "--version", "version": return ["version": version]
+        case "--version", "version":
+            guard args.isEmpty else { throw usage }
+            return ["version": version]
         case "status":
             guard args.isEmpty else { throw usage }
             return try await AgentBridge.send(.status).0
