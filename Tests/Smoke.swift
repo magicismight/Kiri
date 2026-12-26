@@ -3,11 +3,15 @@ import AppKit
 @main struct Smoke {
     @MainActor static func main() throws {
         _ = NSApplication.shared
-        if CommandLine.arguments.contains("--agent") {
+        if CommandLine.arguments.contains("--agent") || CommandLine.arguments.contains("--handoff") {
             NSApp.setActivationPolicy(.accessory)
             Task { @MainActor in
                 do {
-                    try await exerciseAgent()
+                    if CommandLine.arguments.contains("--handoff") {
+                        try await handoff()
+                    } else {
+                        try await exerciseAgent()
+                    }
                     exit(0)
                 } catch {
                     print("Agent test failed", error)
@@ -84,6 +88,20 @@ import AppKit
             with: .keyDown, location: .zero, modifierFlags: [.control, .command], timestamp: 0, windowNumber: 0,
             context: nil, characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0)!
         precondition(Shortcut.from(shortcutEvent) == .standard)
+        let settings = ShortcutPanel()
+        let standardHeight = settings.frame.height
+        func visibleLink(_ name: String) -> Bool {
+            settings.contentView!.subviews.contains {
+                $0.accessibilityIdentifier() == "kiri.shortcut.\(name)" && !$0.isHidden
+            }
+        }
+        precondition(!visibleLink("keyboard") && settings.retry.isHidden)
+        settings.update(conflict: .standard)
+        precondition(visibleLink("keyboard") && !settings.retry.isHidden && settings.frame.height > standardHeight)
+        settings.begin()
+        precondition(!visibleLink("keyboard") && settings.retry.isHidden)
+        settings.update(conflict: nil)
+        precondition(settings.frame.height == standardHeight && settings.detail.isHidden)
         let permission = PermissionPanel()
         let overlay = Overlay(display: screen, session: s)
         s.panels = [overlay]
@@ -280,10 +298,10 @@ import AppKit
         drag(start, end)
         let plain = s.art!.selected!
         precondition(!plain.showsTip && s.tool == .select)
-        func hasBackgroundButton() -> Bool {
-            s.bar.contentView!.subviews.contains { ($0 as? NSButton)?.title == "Background" }
+        func hasLabelBackground() -> Bool {
+            s.bar.styleMenu()?.item(withTitle: "Label Background")?.submenu != nil
         }
-        precondition(!hasBackgroundButton())
+        precondition(!hasLabelBackground())
         let at = LineRoute(plain).point(at: 0.3)
         s.pick(.select)
         drag(at, at)
@@ -291,7 +309,7 @@ import AppKit
         precondition(s.typing?.id == plain.id && s.field?.alignment == .center)
         enter("Note")
         let labeled = s.art!.selected!
-        precondition(labeled.labelBackground == nil && hasBackgroundButton())
+        precondition(labeled.labelBackground == nil && hasLabelBackground())
         precondition(labeled.id == plain.id && labeled.text == "Note" && s.art!.marks.count == 1)
         precondition(labeled.labelRect.contains(at) && abs(labeled.labelFraction - 0.3) < 0.001)
         precondition(s.art!.hit(labeled.labelRect.origin)?.id == plain.id)
@@ -349,7 +367,7 @@ import AppKit
         s.down(at: textPoint, clicks: 2)
         enter("")
         precondition(s.art!.selected!.text.isEmpty && s.art!.selected!.id == plain.id)
-        precondition(s.art!.selected!.labelBackground == nil && !hasBackgroundButton())
+        precondition(s.art!.selected!.labelBackground == nil && !hasLabelBackground())
         let withoutLabel = s.art!.render(s.screens, window: nil)!
         precondition(withLabel.dataProvider!.data! as Data != withoutLabel.dataProvider!.data! as Data)
         s.undo()

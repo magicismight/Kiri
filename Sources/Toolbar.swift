@@ -47,17 +47,14 @@ extension Session {
     }
 }
 
-@MainActor final class Toolbar: NSGlassEffectView {
+@MainActor final class Toolbar: NSView {
     private enum Action: Equatable {
         case tool(Tool)
-        case color, width, size, border, labelBackground, style, undo, redo, clear, cancel, save, copy
+        case color, width, size, border, labelBackground, style, format, undo, redo, clear, cancel, save, copy
     }
-    private let strip = NSView()
     private weak var session: Session?
     private var buttons: [(Action, NSButton)] = []
     private var offset: CGFloat = 6
-    private var layoutTool: Tool?
-    private var layoutHasLabel = false
     private let palette: [(String, NSColor)] = [
         ("Red", .systemRed), ("Orange", .systemOrange), ("Yellow", .systemYellow), ("Green", .systemGreen),
         ("Blue", .systemBlue), ("Purple", .systemPurple), ("White", .white), ("Black", .black),
@@ -66,34 +63,38 @@ extension Session {
     init(_ session: Session) {
         self.session = session
         super.init(frame: CGRect(x: 0, y: 0, width: 10, height: 44))
-        cornerRadius = 22
-        contentView = strip
-        update()
+        wantsLayer = true
+        layer?.cornerRadius = 22
+        layer?.cornerCurve = .continuous
+        layer?.borderWidth = 0.5
+        layer?.shadowOpacity = 0.18
+        layer?.shadowRadius = 6
+        layer?.shadowOffset = CGSize(width: 0, height: -2)
+        buildControls()
+        refreshAppearance()
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    private func layout(for tool: Tool, hasLabel: Bool) {
-        layoutTool = tool
-        layoutHasLabel = hasLabel
-        offset = 6
-        strip.subviews.forEach { $0.removeFromSuperview() }
-        buttons.removeAll()
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshAppearance()
+    }
+
+    private func refreshAppearance() {
+        // Keep the surface and symbols in the same appearance on light and dark captures.
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(1).cgColor
+            layer?.borderColor = NSColor.separatorColor.cgColor
+            update()
+        }
+    }
+
+    private func buildControls() {
         for t in Tool.allCases { add(.tool(t), t.rawValue, t.hint) }
         divider()
-        add(.color, "circle.fill", tool == .text ? "Text Color" : "Color")
-        if tool == .text {
-            add(.border, "chevron.down", "Text Border")
-            add(.size, "textformat.size", "Font Size")
-        } else {
-            add(.width, "lineweight", "Line Width")
-            if tool == .arrow {
-                add(.style, "arrow.right", "Line Style and Arrowhead")
-                add(.size, "textformat.size", "Label Size")
-                if hasLabel { add(.labelBackground, "chevron.down", "Label Background") }
-            }
-            if tool == .select { add(.size, "textformat.size", "Font Size") }
-        }
+        add(.color, "circle.fill", "Color")
+        add(.format, "slider.horizontal.3", "Style")
         divider()
         add(.undo, "arrow.uturn.backward", "Undo · ⌘Z")
         add(.redo, "arrow.uturn.forward", "Redo · ⇧⌘Z")
@@ -103,14 +104,13 @@ extension Session {
         add(.save, "square.and.arrow.down", "Save PNG · ⌘S")
         add(.copy, "doc.on.doc.fill", "Copy · ⌘C or Return")
         frame.size.width = offset + 6
-        strip.frame = bounds
     }
 
     private func divider() {
-        let line = NSBox(frame: CGRect(x: offset + 4, y: 12, width: 1, height: 20))
+        let line = NSBox(frame: CGRect(x: offset + 7, y: 12, width: 1, height: 20))
         line.boxType = .separator
-        strip.addSubview(line)
-        offset += 9
+        addSubview(line)
+        offset += 15
     }
 
     private func add(_ action: Action, _ name: String, _ hint: String) {
@@ -129,29 +129,19 @@ extension Session {
         }
         b.focusRingType = .none
         b.symbolConfiguration = .init(pointSize: 16, weight: .medium)
-        let titled = action == .border || action == .labelBackground
-        if titled {
-            b.title = action == .border ? "Border" : "Background"
-            b.font = .systemFont(ofSize: 13, weight: .medium)
-            b.imagePosition = .imageTrailing
-            b.symbolConfiguration = .init(pointSize: 9, weight: .semibold)
-        }
-        b.frame = CGRect(x: offset, y: 6, width: titled ? ceil(b.fittingSize.width) + 14 : 32, height: 32)
+        b.frame = CGRect(x: offset, y: 6, width: 32, height: 32)
         b.wantsLayer = true
         b.layer?.cornerRadius = 16
         b.toolTip = hint
         b.tag = buttons.count
         buttons.append((action, b))
-        strip.addSubview(b)
+        addSubview(b)
         offset += b.frame.width + 2
     }
 
     func update() {
         guard let s = session else { return }
         let mark = s.typing ?? s.art?.selected
-        let tool = mark?.tool ?? s.tool
-        let hasLabel = tool == .arrow && (s.typing != nil || mark?.text.isEmpty == false)
-        if layoutTool != tool || layoutHasLabel != hasLabel { layout(for: tool, hasLabel: hasLabel) }
         for (action, b) in buttons {
             let selected = action == .tool(s.tool)
             b.layer?.backgroundColor =
@@ -164,16 +154,12 @@ extension Session {
                 let symbol = s.tool == .arrow && !s.showsTip ? "line.diagonal" : Tool.arrow.rawValue
                 b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: Tool.arrow.hint)
             case .color: b.contentTintColor = mark?.color ?? s.color
-            case .labelBackground:
-                b.layer?.backgroundColor = mark?.labelBackground?.withAlphaComponent(0.2).cgColor
-            case .border:
-                if let c = mark == nil ? s.border : mark?.border {
-                    b.layer?.backgroundColor = c.withAlphaComponent(0.2).cgColor
-                }
-            case .style:
-                let style = mark?.arrowStyle ?? s.arrowStyle
-                let symbol = (mark?.showsTip ?? s.showsTip) ? style.symbol : "line.diagonal"
-                b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: style.rawValue)
+            case .format:
+                let tool = mark?.tool ?? s.tool
+                b.toolTip =
+                    tool == .text
+                    ? "Style · Border and Text Size"
+                    : tool == .arrow ? "Style · Line, Arrowhead and Label" : "Style"
             case .undo: b.isEnabled = !s.past.isEmpty || s.typing != nil
             case .redo: b.isEnabled = !s.future.isEmpty
             case .clear: b.isEnabled = !(s.art?.marks.isEmpty ?? true) || s.typing != nil
@@ -194,15 +180,16 @@ extension Session {
         case .cancel: s.finish()
         case .save: s.output(save: true)
         case .copy: s.output(save: false)
-        default:
-            guard let b = buttons.first(where: { $0.0 == action })?.1 else { return }
-            menu(for: action, in: s).popUp(positioning: nil, at: CGPoint(x: 0, y: 0), in: b)
+        case .format: styleMenu()?.popUp(positioning: nil, at: .zero, in: button)
+        default: menu(for: action, in: s).popUp(positioning: nil, at: .zero, in: button)
         }
     }
 
     @objc private func chose(_ item: NSMenuItem) {
         if let format = item.representedObject as? Format { session?.apply(format) }
     }
+
+    func styleMenu() -> NSMenu? { session.map { menu(for: .format, in: $0) } }
 
     private func menu(for action: Action, in s: Session) -> NSMenu {
         let menu = NSMenu()
@@ -216,6 +203,19 @@ extension Session {
             row.state = selected ? .on : .off
         }
         switch action {
+        case .format:
+            let tool = mark?.tool ?? s.tool
+            func group(_ title: String, _ setting: Action) {
+                let nested = self.menu(for: setting, in: s)
+                let parent = menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
+                parent.submenu = nested
+            }
+            if tool == .text { group("Border", .border) } else { group("Line Width", .width) }
+            if tool == .arrow {
+                group("Line Style", .style)
+                if mark?.text.isEmpty == false { group("Label Background", .labelBackground) }
+            }
+            if [.select, .arrow, .text].contains(tool) { group("Text Size", .size) }
         case .border, .color, .labelBackground:
             if action == .labelBackground {
                 item("No Background", .labelBackground(nil), mark?.labelBackground == nil, in: menu)

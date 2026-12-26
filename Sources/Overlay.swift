@@ -6,7 +6,7 @@ import AppKit
     init(display: Display, session: Session) {
         canvas = Canvas(display, session)
         super.init(
-            contentRect: display.rect.flip(session.height), styleMask: .borderless, backing: .buffered,
+            contentRect: canvas.viewport.flip(session.height), styleMask: .borderless, backing: .buffered,
             defer: false)
         level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         isReleasedWhenClosed = false
@@ -18,21 +18,59 @@ import AppKit
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         animationBehavior = .none
         contentView = canvas
-        setFrame(display.rect.flip(session.height), display: true)
+        setFrame(canvas.viewport.flip(session.height), display: true)
     }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
 @MainActor final class Canvas: NSView {
     override var isFlipped: Bool { true }
+    override var isOpaque: Bool { true }
+    private var preview: DragPreview?
     let display: Display
+    let viewport: CGRect
     weak var session: Session?
     init(_ display: Display, _ session: Session) {
         self.display = display
+        viewport = session.viewport ?? display.rect
         self.session = session
-        super.init(frame: CGRect(origin: .zero, size: display.rect.size))
+        super.init(frame: CGRect(origin: .zero, size: viewport.size))
+        wantsLayer = true
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    func showPreview(_ action: Gesture.Action, in session: Session) -> Bool {
+        guard let layer, let art = session.art else { return false }
+        let framing: Bool
+        switch action {
+        case .frame, .pan, .resize:
+            guard art.marks.isEmpty else { return false }
+            framing = true
+        case .draw:
+            guard let draft = session.draft, draft.points.count > 1 else { return false }
+            framing = false
+        default: return false
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        if preview == nil {
+            preview = DragPreview(layer: layer, screen: viewport, framing: framing)
+            needsDisplay = true
+        }
+        if framing {
+            preview?.select(art.rect, scale: art.scale(on: session.screens))
+        } else if let draft = session.draft {
+            if preview?.stroke(draft, in: session) == true { needsDisplay = true }
+        }
+        return true
+    }
+
+    func refresh() {
+        preview?.remove()
+        preview = nil
+        needsDisplay = true
+    }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseMoved(with event: NSEvent) {
         guard let session else { return }
@@ -67,7 +105,7 @@ import AppKit
     }
     private func location(_ event: NSEvent) -> CGPoint {
         let point = convert(event.locationInWindow, from: nil)
-        return CGPoint(x: round(display.rect.minX + point.x), y: round(display.rect.minY + point.y))
+        return CGPoint(x: round(viewport.minX + point.x), y: round(viewport.minY + point.y))
     }
     override func mouseDown(with event: NSEvent) {
         window?.makeKey()
@@ -83,14 +121,21 @@ import AppKit
 
     override func draw(_ dirtyRect: NSRect) {
         guard let session, let ctx = NSGraphicsContext.current?.cgContext else { return }
-        let screen = display.rect
+        let screen = viewport
         ctx.translateBy(x: -screen.minX, y: -screen.minY)
-        display.draw()
+        if session.sourceURL != nil {
+            NSColor.windowBackgroundColor.setFill()
+            screen.fill()
+            display.draw(operation: .sourceOver)
+        } else {
+            display.draw()
+        }
         if let single = session.single {
             NSColor(white: 0.13, alpha: 1).setFill()
             single.rect.fill()
             single.draw()
         }
+        if preview?.framing == true { return }
         let r = session.art?.rect ?? session.hover
         let tint = NSBezierPath(rect: screen)
         tint.windingRule = .evenOdd
@@ -109,7 +154,7 @@ import AppKit
                     }
                     mark.draw(highlighted: mark.id == art.selection && session.draft == nil)
                 }
-                session.draft?.draw()
+                if preview == nil { session.draft?.draw() }
                 if session.typing == nil {
                     if let selected = art.selected, session.draft == nil {
                         drawSelection(selected)
@@ -142,7 +187,7 @@ import AppKit
                 let scale = art.scale(on: session.screens)
                 if r.intersects(screen) {
                     badge(
-                        "\(Int(r.width*scale)) × \(Int(r.height*scale))",
+                        "\(Int((r.width*scale).rounded())) × \(Int((r.height*scale).rounded()))",
                         at: CGPoint(x: max(screen.minX + 10, r.minX), y: max(screen.minY + 10, r.minY - 32)))
                 }
             }
@@ -223,7 +268,7 @@ import AppKit
         let attrs: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor.white, .font: font]
         let size = (text as NSString).size(withAttributes: attrs)
         let w = ceil(size.width) + 22
-        let x = min(point.x - (centered ? w / 2 : 0), display.rect.maxX - w - 6)
+        let x = min(point.x - (centered ? w / 2 : 0), viewport.maxX - w - 6)
         let frame = CGRect(x: floor(x), y: point.y, width: w, height: ceil(size.height) + 10)
         NSColor(white: 0.09, alpha: 0.9).setFill()
         NSBezierPath(roundedRect: frame, xRadius: 8, yRadius: 8).fill()

@@ -5,7 +5,9 @@ import UniformTypeIdentifiers
     let screens: [Display]
     let desktop: CGRect
     let height: CGFloat
-    let targets = WindowTarget.visible()
+    let targets: [WindowTarget]
+    let sourceURL: URL?
+    let viewport: CGRect?
     var panels: [Overlay] = []
     var single: Display?
     var limit: CGRect { single?.rect.intersection(desktop) ?? desktop }
@@ -32,11 +34,30 @@ import UniformTypeIdentifiers
     var gesture: Gesture?
     private var previous = NSWorkspace.shared.frontmostApplication
 
-    init(_ screens: [Display]) {
+    init(_ screens: [Display], targets: [WindowTarget] = [], sourceURL: URL? = nil, viewport: CGRect? = nil) {
+        self.sourceURL = sourceURL
+        self.viewport = viewport
+        self.targets = targets
         self.screens = screens
         desktop = screens.reduce(CGRect.null) { $0.union($1.rect) }
         height = NSScreen.screens.first?.frame.height ?? 0
         super.init()
+    }
+
+    // The file is the entire editing surface. The surrounding margin exists only
+    // for controls and is never sampled from the desktop or included in the PNG.
+    convenience init(file: URL, viewport: CGRect) throws {
+        let input = try AgentCLI.readPNG(file)
+        let scale = max(
+            1, input.rect.width / max(1, viewport.width - 72),
+            input.rect.height / max(1, viewport.height - 176))
+        let width = input.rect.width / scale
+        let height = input.rect.height / scale
+        let frame = CGRect(
+            x: floor(viewport.midX - width / 2), y: floor(viewport.midY - height / 2),
+            width: width, height: height)
+        self.init([Display(rect: frame, scale: scale, image: input.image)], sourceURL: file, viewport: viewport)
+        art = Artwork(rect: frame)
     }
 
     func show() {
@@ -45,6 +66,7 @@ import UniformTypeIdentifiers
             panels.append(panel)
             panel.orderFrontRegardless()
         }
+        if sourceURL != nil { refresh() }
         updatePointer()
         NSApp.activate()
         currentPanel?.makeKeyAndOrderFront(nil)
@@ -56,7 +78,7 @@ import UniformTypeIdentifiers
         }
     }
 
-    var currentPanel: Overlay? { panels.first { $0.canvas.display.rect.contains(pointer) } ?? panels.first }
+    var currentPanel: Overlay? { panels.first { $0.canvas.viewport.contains(pointer) } ?? panels.first }
 
     func finish() {
         guard !finished else { return }
@@ -84,28 +106,29 @@ import UniformTypeIdentifiers
         }
     }
 
-    func redraw() { for panel in panels { panel.canvas.needsDisplay = true } }
+    func redraw() { for panel in panels { panel.canvas.refresh() } }
 
     func refresh() {
         redraw()
         guard let art, gesture == nil, !loading else {
-            bar.removeFromSuperview()
+            if art != nil { bar.isHidden = true }
             return
         }
         let panel = panels.max { a, b in
             func area(_ panel: Overlay) -> CGFloat {
-                let r = panel.canvas.display.rect.intersection(art.rect)
+                let r = panel.canvas.viewport.intersection(art.rect)
                 return r.isNull ? 0 : r.width * r.height
             }
             return area(a) < area(b)
         }
         guard let view = panel?.canvas else { return }
+        bar.isHidden = false
         bar.update()
-        let screen = view.display.rect
+        let screen = view.viewport
         let r = art.rect.intersection(screen).offsetBy(dx: -screen.minX, dy: -screen.minY)
         let w = bar.frame.width
         let h = bar.frame.height
-        let x = max(6, min(view.bounds.width - w - 6, r.maxX - w))
+        let x = max(6, min(view.bounds.width - w - 6, round(r.midX - w / 2)))
         let y =
             r.maxY + h + 12 < view.bounds.height
             ? r.maxY + 9
@@ -225,7 +248,7 @@ import UniformTypeIdentifiers
             p = first
         }
         guard
-            let canvas = panels.first(where: { $0.canvas.display.rect.contains(p) })?.canvas
+            let canvas = panels.first(where: { $0.canvas.viewport.contains(p) })?.canvas
                 ?? currentPanel?.canvas
         else { return }
         let field = NSTextField(string: mark.text)
@@ -239,15 +262,15 @@ import UniformTypeIdentifiers
         field.lineBreakMode = .byClipping
         field.cell?.isScrollable = true
         field.frame = CGRect(
-            x: p.x - canvas.display.rect.minX - 2, y: p.y - canvas.display.rect.minY,
-            width: max(28, min(rect.maxX, canvas.display.rect.maxX) - p.x + 2), height: ceil(mark.fontSize * 1.4))
+            x: p.x - canvas.viewport.minX - 2, y: p.y - canvas.viewport.minY,
+            width: max(28, min(rect.maxX, canvas.viewport.maxX) - p.x + 2), height: ceil(mark.fontSize * 1.4))
         if line {
-            let visible = rect.intersection(canvas.display.rect)
+            let visible = rect.intersection(canvas.viewport)
             let width = min(visible.width, max(140, label.width + 30))
             let height = ceil(mark.fontSize * 1.4) + 6
             field.frame = CGRect(
-                x: max(visible.minX, min(visible.maxX - width, p.x - width / 2)) - canvas.display.rect.minX,
-                y: max(visible.minY, min(visible.maxY - height, p.y - height / 2)) - canvas.display.rect.minY,
+                x: max(visible.minX, min(visible.maxX - width, p.x - width / 2)) - canvas.viewport.minX,
+                y: max(visible.minY, min(visible.maxY - height, p.y - height / 2)) - canvas.viewport.minY,
                 width: width, height: height)
             field.isBezeled = true
             field.bezelStyle = .roundedBezel
@@ -346,7 +369,7 @@ import UniformTypeIdentifiers
             switch key {
             case "a":
                 updatePointer()
-                select(shift ? desktop : currentPanel?.canvas.display.rect ?? desktop)
+                select(shift || sourceURL != nil ? desktop : currentPanel?.canvas.viewport ?? desktop)
             case "c": output(save: false)
             case "s": output(save: true)
             case "z": if shift { redo() } else { undo() }
@@ -377,33 +400,55 @@ import UniformTypeIdentifiers
 
     func output(save: Bool) {
         commitText()
-        guard let art else { return }
+        guard let art, !App.shared.busy else { return }
         var url: URL?
         if save {
             let dialog = NSSavePanel()
             dialog.allowedContentTypes = [.png]
             dialog.nameFieldStringValue =
                 "Kiri " + Date.now.formatted(.iso8601).replacingOccurrences(of: ":", with: "-") + ".png"
+            if let sourceURL {
+                dialog.directoryURL = sourceURL.deletingLastPathComponent()
+                dialog.nameFieldStringValue =
+                    sourceURL.deletingPathExtension().lastPathComponent + " annotated.png"
+            }
             for panel in panels { panel.orderOut(nil) }
-            let result = dialog.runModal()
-            for panel in panels { panel.orderFrontRegardless() }
-            currentPanel?.makeKeyAndOrderFront(nil)
-            guard result == .OK, let target = dialog.url else { return }
+            guard dialog.runModal() == .OK, let target = dialog.url else {
+                restoreEditor()
+                return
+            }
             url = target
         }
-        do {
-            guard let image = art.render(screens, window: single),
-                let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
-            else { throw CocoaError(.fileWriteUnknown) }
-            if let url {
-                try png.write(to: url, options: .atomic)
-            } else {
-                let board = NSPasteboard.general
-                board.clearContents()
-                guard board.setData(png, forType: .png) else { throw CocoaError(.fileWriteUnknown) }
+        guard let image = art.render(screens, window: single) else {
+            restoreEditor(error: CocoaError(.fileWriteUnknown))
+            return
+        }
+        if let url {
+            App.shared.busy = true
+            Task {
+                defer { App.shared.busy = false }
+                do {
+                    try await PNG.write(image, to: url)
+                    finish()
+                } catch {
+                    restoreEditor(error: error)
+                }
             }
-            finish()
-        } catch {
+        } else {
+            do {
+                try CopiedPNG.write(image, to: .general)
+                finish()
+            } catch {
+                restoreEditor(error: error)
+            }
+        }
+    }
+
+    private func restoreEditor(error: Error? = nil) {
+        guard !finished else { return }
+        for panel in panels { panel.orderFrontRegardless() }
+        currentPanel?.makeKeyAndOrderFront(nil)
+        if let error {
             let alert = NSAlert(error: error)
             alert.window.level = .screenSaver
             alert.runModal()

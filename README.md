@@ -1,9 +1,11 @@
 # Kiri
 
-**Screenshots and annotations for people and AI agents on macOS.**
+Kiri is a macOS screenshot app built around [Human–Agent UI](https://github.com/magicismight/human-agent-ui). You and your agent can take turns marking up the same screenshot.
 
-![Kiri annotation editor](docs/editor.png)
+Capture a menu with **⌃⌘A** and save it. Ask your agent to highlight a command. By then the menu may have closed, but your agent still has the exact image you saw. Choose **Open Image…** in Kiri to add a note to the result.
 
-Press **⌃⌘A** to capture and mark up a screenshot in the native editor. Agents can use `kiri` to capture a window or region, inspect the PNG, and annotate the same image. Both use the same annotation renderer.
+![Kiri editor](docs/editor.png)
 
-[Install with an agent](.agents/skills/install-kiri/SKILL.md) · [Capture and annotate](.agents/skills/kiri-screenshot/SKILL.md) · [Interactive demo](site/index.html)
+Kiri uses the same drawing tools for both of you. Each saved PNG can be handed back for another edit. Earlier marks are part of the image.
+
+[Install with an agent](.agents/skills/install-kiri/SKILL.md) · [Capture and annotate](.agents/skills/kiri-screenshot/SKILL.md) · [Demo source](site/index.html)

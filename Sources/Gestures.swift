@@ -113,12 +113,13 @@ extension Session {
         }
         gesture = Gesture(action: action, origin: p, original: art)
         hover = nil
-        bar.removeFromSuperview()
+        if art != nil { bar.isHidden = true }
         redraw()
     }
 
     func drag(to point: CGPoint, shift: Bool = false) {
         guard let gesture else { return }
+        let oldDamage = dragBounds(gesture.action)
         pointer = point
         let a = gesture.origin
         let p = limit.clamp(point)
@@ -175,7 +176,42 @@ extension Session {
                 draft?.points = [a, constrained]
             }
         }
-        redraw()
+        if !panels.isEmpty && panels.allSatisfy({ $0.canvas.showPreview(gesture.action, in: self) }) { return }
+        if let oldDamage, let newDamage = dragBounds(gesture.action) {
+            let dirty = oldDamage.union(newDamage).insetBy(dx: -12, dy: -12)
+            for panel in panels {
+                let frame = panel.canvas.viewport
+                if frame.intersects(dirty) {
+                    panel.canvas.setNeedsDisplay(dirty.offsetBy(dx: -frame.minX, dy: -frame.minY))
+                }
+            }
+        } else {
+            redraw()
+        }
+    }
+
+    // Include dependent connectors and snapping handles at both ends of each movement.
+    private func dragBounds(_ action: Gesture.Action) -> CGRect? {
+        guard let art else { return nil }
+        switch action {
+        case .frame, .pan, .resize, .draw: return nil
+        default: break
+        }
+        guard let mark = art.selected else { return nil }
+        var bounds = mark.outerBounds
+        for other in art.marks {
+            if other.start?.id == mark.id || other.end?.id == mark.id {
+                bounds = bounds.union(other.outerBounds)
+            } else if changingEndpoint && other.acceptsConnections {
+                let box = other.outerBounds
+                if box.insetBy(dx: -16, dy: -16).contains(pointer)
+                    || mark.start?.id == other.id || mark.end?.id == other.id
+                {
+                    bounds = bounds.union(box)
+                }
+            }
+        }
+        return bounds
     }
 
     private func setEnd(_ i: Int, on arrow: inout Mark, at p: CGPoint, in art: Artwork, shift: Bool) {

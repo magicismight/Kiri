@@ -3,14 +3,12 @@ import AppKit
 @MainActor final class AppTile: NSView, NSDraggingSource {
     private let icon = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
     private let subtitle = NSTextField(labelWithString: "Drag to System Settings")
-    private let direction = NSImageView()
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = 14
+        layer?.cornerRadius = 12
         layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1
         updateColors()
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -18,17 +16,14 @@ import AppKit
         setAccessibilityIdentifier("kiri.permission.drag")
         let symbol = NSImageView(image: icon)
         symbol.imageScaling = .scaleProportionallyUpOrDown
-        symbol.frame = NSRect(x: 10, y: 9, width: 50, height: 50)
+        symbol.frame = NSRect(x: 12, y: 12, width: 40, height: 40)
         let title = NSTextField(labelWithString: "Kiri")
-        title.font = .systemFont(ofSize: 15, weight: .semibold)
-        title.frame = NSRect(x: 68, y: 33, width: 190, height: 21)
+        title.font = .systemFont(ofSize: 13, weight: .semibold)
+        title.frame = NSRect(x: 64, y: 32, width: 190, height: 18)
         subtitle.font = .systemFont(ofSize: 12)
         subtitle.textColor = .secondaryLabelColor
-        subtitle.frame = NSRect(x: 68, y: 13, width: 212, height: 18)
-        direction.contentTintColor = .controlAccentColor
-        direction.symbolConfiguration = .init(pointSize: 17, weight: .medium)
-        direction.frame = NSRect(x: 276, y: 20, width: 28, height: 28)
-        for child in [symbol, title, subtitle, direction] { addSubview(child) }
+        subtitle.frame = NSRect(x: 64, y: 13, width: 212, height: 18)
+        for child in [symbol, title, subtitle] { addSubview(child) }
         update(assisting: false)
     }
     override func viewDidChangeEffectiveAppearance() {
@@ -36,13 +31,10 @@ import AppKit
         updateColors()
     }
     private func updateColors() {
-        layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.065).cgColor
-        layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
+        layer?.backgroundColor = NSColor.quaternaryLabelColor.withAlphaComponent(0.065).cgColor
     }
     func update(assisting: Bool) {
         subtitle.stringValue = assisting ? "Drag to the list, then turn it on." : "Drag to System Settings"
-        direction.image = NSImage(
-            systemSymbolName: assisting ? "arrow.up" : "hand.draw", accessibilityDescription: nil)
         setAccessibilityHelp(subtitle.stringValue)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -66,7 +58,8 @@ import AppKit
     var onTrial: (() -> Void)?
     private var recheck: Task<Void, Never>?
     private let detail = NSTextField(wrappingLabelWithString: "")
-    private let tile = AppTile(frame: NSRect(x: 20, y: 76, width: 320, height: 68))
+    private let tile = AppTile(frame: NSRect(x: 20, y: 68, width: 360, height: 64))
+    private let dismiss = NSButton()
     private var assisting = false
     private var lastSettingsFrame: CGRect?
 
@@ -75,7 +68,7 @@ import AppKit
     init(hasAccess: @escaping () -> Bool = CGPreflightScreenCaptureAccess) {
         self.hasAccess = hasAccess
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: 360, height: 252),
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 236),
             styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         isReleasedWhenClosed = false
         animationBehavior = .none
@@ -87,21 +80,21 @@ import AppKit
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         setAccessibilityLabel("Kiri Screen Capture Access")
         let header = NSTextField(labelWithString: "Allow Screen Capture")
-        header.font = .systemFont(ofSize: 21, weight: .bold)
-        header.frame = NSRect(x: 20, y: 190, width: 320, height: 29)
+        header.font = .systemFont(ofSize: 17, weight: .semibold)
+        header.frame = NSRect(x: 20, y: 176, width: 360, height: 24)
         detail.font = .systemFont(ofSize: 13)
         detail.textColor = .secondaryLabelColor
-        detail.frame = NSRect(x: 20, y: 150, width: 320, height: 38)
+        detail.frame = NSRect(x: 20, y: 136, width: 360, height: 36)
         let open = NSButton(title: "Open Settings", target: self, action: #selector(showSettings))
         open.bezelStyle = .rounded
-        open.controlSize = .large
+        open.controlSize = .regular
         open.keyEquivalent = "\r"
-        open.frame = NSRect(x: 202, y: 17, width: 142, height: 38)
+        open.frame = NSRect(x: 260, y: 15, width: 124, height: 36)
         open.setAccessibilityIdentifier("kiri.permission.settings")
         let check = NSButton(title: "Test Capture", target: self, action: #selector(checkPermission))
         check.bezelStyle = .rounded
-        check.controlSize = .large
-        check.frame = NSRect(x: 63, y: 17, width: 132, height: 38)
+        check.controlSize = .regular
+        check.frame = NSRect(x: 142, y: 15, width: 114, height: 36)
         check.setAccessibilityIdentifier("kiri.permission.test")
         let more = NSButton(
             image: NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: "More Options")!,
@@ -109,13 +102,22 @@ import AppKit
         more.isBordered = false
         more.contentTintColor = .secondaryLabelColor
         more.symbolConfiguration = .init(pointSize: 17, weight: .regular)
-        more.frame = NSRect(x: 14, y: 18, width: 36, height: 36)
+        more.frame = NSRect(x: 16, y: 15, width: 36, height: 36)
         more.setAccessibilityIdentifier("kiri.permission.more")
-        for view in [header, detail, tile, open, check, more] { contentView?.addSubview(view) }
+        dismiss.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close")
+        dismiss.imagePosition = .imageOnly
+        dismiss.isBordered = false
+        dismiss.target = self
+        dismiss.action = #selector(performClose(_:))
+        dismiss.frame = NSRect(x: 284, y: 20, width: 24, height: 24)
+        dismiss.isHidden = true
+        for view in [header, detail, tile, open, check, more, dismiss] { contentView?.addSubview(view) }
     }
 
     @objc private func options(_ sender: NSButton) {
         let menu = NSMenu()
+        menu.addItem(withTitle: "Open Image…", action: #selector(App.openImage), keyEquivalent: "o").target =
+            App.shared
         menu.addItem(withTitle: "Show in Finder", action: #selector(reveal), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Change Shortcut", action: #selector(App.showPreferences), keyEquivalent: "")
             .target = App.shared
@@ -127,7 +129,7 @@ import AppKit
         detail.stringValue =
             retry
             ? "Already enabled? Remove Kiri from the list, then drag it back and turn it on."
-            : "Add Kiri to Screen & System Audio Recording, then turn on its switch."
+            : "Turn on Kiri in Screen & System Audio Recording."
         if !isVisible { center() }
         NSApp.activate()
         makeKeyAndOrderFront(nil)
@@ -139,9 +141,14 @@ import AppKit
         assisting = active
         lastSettingsFrame = nil
         for view in contentView?.subviews ?? [] where view !== tile { view.isHidden = active }
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            standardWindowButton(button)?.isHidden = active
+        }
+        dismiss.isHidden = !active
         tile.update(assisting: active)
-        setContentSize(active ? NSSize(width: 344, height: 108) : NSSize(width: 360, height: 252))
-        tile.setFrameOrigin(active ? CGPoint(x: 12, y: 12) : CGPoint(x: 20, y: 76))
+        setContentSize(active ? NSSize(width: 320, height: 64) : NSSize(width: 400, height: 236))
+        tile.frame =
+            active ? NSRect(x: 0, y: 0, width: 320, height: 64) : NSRect(x: 20, y: 68, width: 360, height: 64)
     }
 
     // Follow the Settings window while it moves. Keep its list and switches reachable.

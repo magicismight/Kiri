@@ -89,7 +89,8 @@ struct AgentError: Error {
                 ],
                 "annotate": [
                     "input": "PNG path", "required": ["--marks": "array or -"],
-                    "optional": ["--output": "new PNG"], "result": output,
+                    "optional": ["--output": "new PNG"],
+                    "result": output.merging(["input": "source PNG path"]) { _, v in v },
                 ],
             ] as Object,
             "marks": [
@@ -223,7 +224,7 @@ struct AgentError: Error {
         let result: Object
         let png: Data
         if let input {
-            (result, png) = try encode(readPNG(input), marks: marks ?? [], live: false)
+            (result, png) = try await encode(readPNG(input), marks: marks ?? [], live: false)
         } else {
             let (info, data) = try await AgentBridge.send(
                 .capture(target ?? .primary, native: native, marks: marks ?? []))
@@ -234,7 +235,10 @@ struct AgentError: Error {
             throw AgentError(
                 "write_failed", "Could not create \(url.path). Choose a new path in a writable directory.")
         }
-        return result.merging(["path": url.path]) { _, new in new }
+        var response = result
+        response["path"] = url.path
+        if let input { response["input"] = input.path }
+        return response
     }
 
     static func respond(to request: AgentRequest) async throws -> (Object, Data?) {
@@ -261,13 +265,16 @@ struct AgentError: Error {
             let capture = try await plan(target, native: native)
             let source = try await capture.capture()
             try requireAccess()
-            return try encode(source, marks: marks, live: true)
+            let result = try await encode(source, marks: marks, live: true)
+            try requireAccess()
+            return result
         }
     }
 
-    private static func encode(_ source: Display, marks: [AgentMark], live: Bool) throws -> (Object, Data) {
+    private static func encode(_ source: Display, marks: [AgentMark], live: Bool) async throws -> (Object, Data) {
         let image = try render(source.image, marks: marks)
-        guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+        guard let png = await Task.detached(priority: .userInitiated, operation: { PNG.encode(image) }).value
+        else {
             throw AgentError("render_failed", "Could not encode the PNG.")
         }
         var result: Object = ["width": image.width, "height": image.height, "marks": marks.count]
@@ -290,7 +297,8 @@ struct AgentError: Error {
             let width = props[kCGImagePropertyPixelWidth] as? Int,
             let height = props[kCGImagePropertyPixelHeight] as? Int,
             height > 0, width > 0, width <= 128_000_000 / height,
-            let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+            let image = CGImageSourceCreateImageAtIndex(
+                source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
         else { throw invalid }
         return Display(rect: CGRect(x: 0, y: 0, width: width, height: height), scale: 1, image: image)
     }

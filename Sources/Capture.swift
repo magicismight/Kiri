@@ -48,9 +48,9 @@ struct Display: Sendable {
         }
     }
 
-    @MainActor func draw() {
+    @MainActor func draw(operation: NSCompositingOperation = .copy) {
         NSImage(cgImage: image, size: rect.size).draw(
-            in: rect, from: .zero, operation: .copy,
+            in: rect, from: .zero, operation: operation,
             fraction: 1, respectFlipped: true, hints: nil)
     }
 }

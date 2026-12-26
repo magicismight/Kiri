@@ -80,6 +80,28 @@ import ScreenCaptureKit
         preferences?.present()
     }
 
+    @objc func openImage() {
+        guard !busy, session == nil, NSApp.modalWindow == nil else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url,
+            let screen = preferences?.screen ?? NSScreen.main, let first = NSScreen.screens.first
+        else { return }
+        do {
+            let editor = try Session(file: url, viewport: screen.frame.flip(first.frame.height))
+            preferences?.orderOut(nil)
+            permission?.orderOut(nil)
+            session = editor
+            editor.show()
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Couldn’t open this image."
+            alert.informativeText = "Choose a PNG of up to 128 megapixels."
+            alert.runModal()
+        }
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showPreferences()
         return false
@@ -87,6 +109,7 @@ import ScreenCaptureKit
 
     func applicationDidBecomeActive(_ notification: Notification) {
         permission?.dismissIfGranted()
+        preferences?.retryIfNeeded()
     }
 
     func requestAccess(retry: Bool = false) {
@@ -116,10 +139,11 @@ import ScreenCaptureKit
         Task {
             defer { busy = false }
             do {
+                async let targets = WindowTarget.visible()
                 let screens = try await Display.capture(excludingSelf: fromPanel)
                 guard !screens.isEmpty else { return }
                 captured = true
-                let editor = Session(screens)
+                let editor = await Session(screens, targets: targets)
                 session = editor
                 editor.show()
             } catch {

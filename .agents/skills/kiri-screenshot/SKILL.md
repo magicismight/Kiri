@@ -5,7 +5,7 @@ description: Capture a macOS window, display, or region with Kiri, or annotate a
 
 # Kiri screenshots
 
-Use Kiri 1.3 or later at `~/.local/bin/kiri` or `~/Applications/Kiri.app/Contents/MacOS/Kiri`. Each command runs once. Read one JSON result on stdout. On nonzero exit, read the last JSON line on stderr and branch on `error.kind`. Run `kiri schema` for options and `kiri help` for examples.
+Use Kiri 1.4 or later at `~/.local/bin/kiri` or `~/Applications/Kiri.app/Contents/MacOS/Kiri`. Each command runs once. Read one JSON result on stdout. On nonzero exit, read the last JSON line on stderr and branch on `error.kind`. Run `kiri schema` for options and `kiri help` for examples.
 
 ## Capture
 
@@ -33,6 +33,6 @@ kiri annotate "$png" --marks - <<'JSON'
 JSON
 ```
 
-Replace `$png` with the returned path. Pass `--marks` to `capture` for a single step when coordinates are known. Omit `background` for transparent line labels. Use `-o /path/to/new.png` for a persistent result. Otherwise Kiri creates a private temporary PNG. Return the final path and dimensions.
+Replace `$png` with the returned path. Pass `--marks` to `capture` for a single step when coordinates are known. Omit `background` for transparent line labels. Use `-o /path/to/new.png` for a persistent result. Otherwise Kiri creates a private temporary PNG. Return the input and result paths together with the output dimensions. The person can choose **Open Image…** in Kiri to continue from the result. For another turn, use the specific PNG they return. Earlier marks are flattened. Keep the source if the same mark may need revision.
 
 For `window_not_found` or `window_changed`, refresh the window list. For `permission_required`, tell the user which macOS permission is missing. If `agent_disabled`, respect the user's **Allow Agent Screenshots** setting. Existing PNGs can be annotated without screen access. Use a fresh path for `output_exists`.

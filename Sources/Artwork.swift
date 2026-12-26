@@ -52,7 +52,7 @@ struct Mark: Equatable {
         }
     }
 
-    private var path: NSBezierPath {
+    var path: NSBezierPath {
         guard let a = points.first, let b = points.last else { return NSBezierPath() }
         switch tool {
         case .box: return NSBezierPath(rect: CGRect(from: a, to: b))
@@ -190,13 +190,13 @@ struct Artwork {
 
     @MainActor func render(_ displays: [Display], window: Display?) -> CGImage? {
         let scale = scale(on: displays)
-        let width = Int(rect.width * scale)
-        let height = Int(rect.height * scale)
+        let width = Int((rect.width * scale).rounded())
+        let height = Int((rect.height * scale).rounded())
         guard width > 0, height > 0, width * height <= 128_000_000 else { return nil }
         let layers = window.map { [$0] } ?? displays
         if let source = layers.first(where: { $0.rect.contains(rect) && $0.scale == scale }),
-            marks.isEmpty, source.image.width == Int(source.rect.width * scale),
-            source.image.height == Int(source.rect.height * scale)
+            marks.isEmpty, source.image.width == Int((source.rect.width * scale).rounded()),
+            source.image.height == Int((source.rect.height * scale).rounded())
         {
             return source.image.cropping(
                 to: CGRect(
