@@ -16,7 +16,7 @@ final class AgentBridge: NSObject, NSXPCListenerDelegate, KiriCaptureService {
     private static let name = "io.github.magicismight.Kiri.capture"
     private let listener = NSXPCListener(machServiceName: name)
     private static let unavailable = AgentError(
-        "service_unavailable", "Kiri is unavailable. Check its login agent and run kiri status again.")
+        "service_unavailable", "Cannot reach Kiri. Check the login agent and whether this session allows local XPC connections.")
 
     // Both ends are the same signed executable. Fail closed if there is no requirement.
     private static func requirement() -> String? {
@@ -61,9 +61,9 @@ final class AgentBridge: NSObject, NSXPCListenerDelegate, KiriCaptureService {
         }
     }
 
-    @MainActor static func send(_ request: AgentRequest) async throws -> (AgentCLI.Object, Data?) {
+    @MainActor static func send(_ request: AgentRequest, serviceName: String = name) async throws -> (AgentCLI.Object, Data?) {
         guard let rule = requirement() else { throw unavailable }
-        let connection = NSXPCConnection(machServiceName: name)
+        let connection = NSXPCConnection(machServiceName: serviceName)
         connection.setCodeSigningRequirement(rule)
         connection.remoteObjectInterface = NSXPCInterface(with: KiriCaptureService.self)
         connection.resume()
@@ -75,8 +75,9 @@ final class AgentBridge: NSObject, NSXPCListenerDelegate, KiriCaptureService {
         }
         defer { timeout.cancel() }
         let (metadata, png): (Data, Data?) = try await withCheckedThrowingContinuation { continuation in
+            // XPC delivers errors on its own queue. Do not inherit the caller's main actor.
             let proxy =
-                connection.remoteObjectProxyWithErrorHandler { _ in
+                connection.remoteObjectProxyWithErrorHandler { @Sendable _ in
                     continuation.resume(throwing: unavailable)
                 } as! KiriCaptureService
             proxy.perform(payload) { meta, image in continuation.resume(returning: (meta, image)) }

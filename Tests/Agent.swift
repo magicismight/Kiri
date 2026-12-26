@@ -3,6 +3,14 @@ import AppKit
 extension Smoke {
     // Opt-in end-to-end check against the installed app. Only capture our synthetic window.
     @MainActor static func exerciseAgent() async throws {
+        let missing = "io.github.magicismight.Kiri.test.\(UUID().uuidString)"
+        do {
+            _ = try await AgentBridge.send(.status, serviceName: missing)
+            preconditionFailure("An absent XPC service returned success")
+        } catch let error as AgentError {
+            precondition(error.code == "service_unavailable" && error.exitCode == 1)
+            print("Passed unreachable service handling")
+        }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(
             at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
