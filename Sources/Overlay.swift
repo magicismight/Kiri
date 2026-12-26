@@ -97,12 +97,6 @@ import AppKit
             } else {
                 NSCursor.crosshair.set()
             }
-        } else if session.editor?.isCropping == true {
-            if session.art?.rect.contains(session.pointer) == true {
-                NSCursor.openHand.set()
-            } else {
-                NSCursor.crosshair.set()
-            }
         } else if session.art?.rect.contains(session.pointer) == true {
             switch session.tool {
             case .select:
@@ -170,14 +164,11 @@ import AppKit
         }
         if preview?.framing == true { return }
         let r = session.art?.rect ?? session.hover
-        let framing = editor?.isCropping ?? true
-        if framing {
-            let tint = NSBezierPath(rect: editor?.sourceBounds ?? screen)
-            tint.windingRule = .evenOdd
-            if let r { tint.appendRect(r) }
-            NSColor.black.withAlphaComponent(0.43).setFill()
-            tint.fill()
-        }
+        let tint = NSBezierPath(rect: editor?.sourceBounds ?? screen)
+        tint.windingRule = .evenOdd
+        if let r { tint.appendRect(r) }
+        NSColor.black.withAlphaComponent(editor == nil ? 0.43 : 0.56).setFill()
+        tint.fill()
         let blue = NSColor.controlAccentColor
         if let r, !r.isEmpty {
             NSGraphicsContext.saveGraphicsState()
@@ -208,7 +199,6 @@ import AppKit
                 }
             }
             NSGraphicsContext.restoreGraphicsState()
-            guard framing else { return }
             let unit = editor?.canvasUnit ?? 1
             blue.setStroke()
             let edge = NSBezierPath(rect: r.insetBy(dx: -0.5 * unit, dy: -0.5 * unit))

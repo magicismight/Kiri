@@ -1,27 +1,26 @@
 import AppKit
 
 extension Session {
-    func editSnapshot(on screen: NSScreen?) {
-        guard let art, !finished else { return }
-        if editor == nil {
-            // Retain the original source for every crop reachable through undo and redo.
-            let used = (past + future).reduce(art.rect) { $0.union($1.rect) }
-            let layers = single.map { [$0] } ?? screens.filter { $0.rect.intersects(used) }
-            guard let first = layers.first else { return }
-            let bounds: CGRect
-            if let windowBounds, windowBounds.contains(used) {
-                bounds = windowBounds
-            } else {
-                bounds = layers.reduce(CGRect.null) { $0.union($1.rect) }.intersection(desktop)
-            }
-            for panel in panels { panel.close() }
-            bar = Toolbar(self, includesExport: false)
-            let window = SnapshotEditor(
-                canvas: Canvas(first, self), toolbar: bar, layers: layers, source: bounds, crop: art.rect,
-                screen: screen)
-            panels = [window]
+    func editSnapshot(on screen: NSScreen?, copy: PreviewCopy? = nil) {
+        guard let art, !finished, editor == nil else { return }
+        // Retain the original source for every crop reachable through undo and redo.
+        let used = (past + future).reduce(art.rect) { $0.union($1.rect) }
+        let layers = single.map { [$0] } ?? screens.filter { $0.rect.intersects(used) }
+        guard let first = layers.first else { return }
+        let bounds: CGRect
+        if let windowBounds, windowBounds.contains(used) {
+            bounds = windowBounds
+        } else {
+            bounds = layers.reduce(CGRect.null) { $0.union($1.rect) }.intersection(desktop)
         }
-        closePreview()
+        for panel in panels { panel.close() }
+        bar = Toolbar(self, includesExport: false)
+        let window = SnapshotEditor(
+            canvas: Canvas(first, self), toolbar: bar, layers: layers, source: bounds, crop: art.rect,
+            screen: screen)
+        panels = [window]
+        window.copied = copy
+        self.art?.selection = nil
         tool = .select
         refresh()
         restoreEditor()
@@ -33,15 +32,14 @@ extension Session {
 @MainActor final class SnapshotEditor: CanvasPanel, NSWindowDelegate {
     let layers: [Display]
     let sourceBounds: CGRect
-    private var cropStart: Artwork? {
-        didSet { updateControls() }
-    }
-    var isCropping: Bool { cropStart != nil }
+    var copied: PreviewCopy?
+    var writing = false
     private(set) var canvasUnit: CGFloat = 1
-    private let cropButton = NSButton()
-    private let doneButton = NSButton()
+    private let copyButton = NSButton()
+    private let fitButton = NSButton()
     private let cancelButton = NSButton()
-    private let dimensions = NSTextField(labelWithString: "")
+    private let saveButton = NSButton()
+    private var fitOriginal = false
 
     init(canvas: Canvas, toolbar: Toolbar, layers: [Display], source: CGRect, crop: CGRect, screen: NSScreen?)
     {
@@ -50,74 +48,108 @@ extension Session {
         let area = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1024, height: 768)
         let maxWidth = min(1080, area.width - 48)
         let maxHeight = min(820, area.height - 100)
-        let fit = min(1, (maxWidth - 40) / crop.width, (maxHeight - 92) / crop.height)
+        let fit = min(1, (maxWidth - 64) / crop.width, (maxHeight - 120) / crop.height)
         let size = NSSize(
-            width: min(maxWidth, max(680, ceil(crop.width * fit) + 40)),
-            height: min(maxHeight, max(380, ceil(crop.height * fit) + 92)))
+            width: min(maxWidth, max(774, ceil(crop.width * fit) + 64)),
+            height: min(maxHeight, max(328, ceil(crop.height * fit) + 120)))
         super.init(
             canvas: canvas, rect: CGRect(origin: .zero, size: size), style: [.titled, .closable, .resizable])
+        title = "Preview"
         titlebarAppearsTransparent = true
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        contentMinSize = NSSize(width: min(600, size.width), height: min(240, size.height))
+        contentMinSize = NSSize(width: min(756, size.width), height: min(260, size.height))
         setFrameOrigin(NSPoint(x: round(area.midX - frame.width / 2), y: round(area.midY - frame.height / 2)))
         setAccessibilityIdentifier("kiri.editor")
         let body = contentView!
         canvas.clipsToBounds = true
+        canvas.setAccessibilityIdentifier("kiri.editor.canvas")
         body.addSubview(canvas)
         body.addSubview(toolbar)
-        dimensions.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
-        dimensions.textColor = .secondaryLabelColor
-        dimensions.alignment = .center
-        dimensions.setAccessibilityIdentifier("kiri.crop.dimensions")
-        body.addSubview(dimensions)
-        for (button, action) in [
-            (cropButton, #selector(cropAction)), (cancelButton, #selector(cancelCrop)),
-            (doneButton, #selector(done)),
+        for (button, action, id) in [
+            (copyButton, #selector(copySelection), "copy"), (fitButton, #selector(toggleFit), "fit"),
+            (cancelButton, #selector(cancelOperation(_:)), "cancel"), (saveButton, #selector(saveAs), "save"),
         ] {
             button.target = self
             button.action = action
             button.bezelStyle = .rounded
+            button.setAccessibilityIdentifier("kiri.preview.\(id)")
             body.addSubview(button)
         }
+        copyButton.imagePosition = .imageLeading
+        copyButton.imageHugsTitle = true
+        copyButton.toolTip = "Copy · ⌘C"
+        fitButton.imagePosition = .imageOnly
+        fitButton.bezelStyle = .toolbar
+        fitButton.isBordered = false
         cancelButton.title = "Cancel"
-        cancelButton.setAccessibilityIdentifier("kiri.crop.cancel")
-        doneButton.keyEquivalent = "\r"
-        updateControls()
+        saveButton.title = "Save…"
+        saveButton.keyEquivalent = "\r"
+        saveButton.toolTip = "Save PNG · ⌘S"
         delegate = self
     }
 
-    func windowShouldClose(_ sender: NSWindow) -> Bool {
+    override func cancelOperation(_ sender: Any?) {
+        guard !writing, attachedSheet == nil else { return }
         canvas.session?.finish()
-        return false
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool { !writing && attachedSheet == nil }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let session = canvas.session, !session.finished else { return }
+        session.panels.removeAll()
+        session.finish()
     }
 
     func windowDidResize(_ notification: Notification) { layoutCanvas() }
+    func windowDidBecomeKey(_ notification: Notification) { updateCopyButton() }
 
     func refresh() {
-        guard let session = canvas.session else { return }
-        session.bar.isHidden = isCropping
-        if !isCropping { session.bar.update() }
+        guard let session = canvas.session, let art = session.art else { return }
+        session.bar.isHidden = false
+        session.bar.update()
+        fitButton.isHidden = art.rect == sourceBounds
+        if fitButton.isHidden { fitOriginal = false }
+        let symbol = fitOriginal ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+        fitButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        fitButton.toolTip = fitOriginal ? "Fit Selection" : "Fit Original"
+        fitButton.setAccessibilityLabel(fitButton.toolTip)
+        updateCopyButton()
         updateDimensions()
         layoutCanvas()
     }
 
-    private func updateControls() {
-        title = isCropping ? "Crop Screenshot" : "Edit Screenshot"
-        cropButton.title = isCropping ? "Reset" : "Crop"
-        cropButton.image = isCropping ? nil : NSImage(systemSymbolName: "crop", accessibilityDescription: nil)
-        cropButton.imagePosition = isCropping ? .noImage : .imageLeading
-        cropButton.setAccessibilityIdentifier(isCropping ? "kiri.crop.reset" : "kiri.editor.crop")
-        doneButton.title = isCropping ? "Apply" : "Done"
-        doneButton.setAccessibilityIdentifier(isCropping ? "kiri.crop.apply" : "kiri.editor.done")
-        cancelButton.isHidden = !isCropping
-        dimensions.isHidden = !isCropping
+    func updateCopyButton() {
+        guard let session = canvas.session, let art = session.art else { return }
+        let current =
+            copied.map { $0.changeCount == session.clipboard.changeCount && $0.matches(art) } == true
+            && session.field == nil
+        copyButton.title = current ? "Copied" : "Copy"
+        copyButton.image = NSImage(
+            systemSymbolName: current ? "checkmark.circle.fill" : "doc.on.doc", accessibilityDescription: nil)
+        copyButton.contentTintColor = current ? .systemGreen : .labelColor
+        copyButton.isBordered = !current
+        copyButton.setAccessibilityLabel(current ? "Copied, copy again" : "Copy")
     }
 
     func updateDimensions() {
-        guard isCropping, let session = canvas.session, let art = session.art else { return }
+        guard let session = canvas.session, let art = session.art else { return }
         let density = session.single?.scale ?? art.scale(on: session.screens)
-        dimensions.stringValue =
+        let size =
             "\(Int((art.rect.width * density).rounded())) × \(Int((art.rect.height * density).rounded()))"
+        if subtitle != size { subtitle = size }
+    }
+
+    @objc private func toggleFit() {
+        fitOriginal.toggle()
+        refresh()
+    }
+
+    func resetCrop() {
+        guard let session = canvas.session, var art = session.art, art.rect != sourceBounds else { return }
+        art.rect = sourceBounds
+        art.selection = nil
+        session.change(art)
     }
 
     private func layoutCanvas() {
@@ -125,16 +157,18 @@ extension Session {
         let area = body.bounds
         let bar = session.bar
         bar.setFrameOrigin(CGPoint(x: round(area.midX - bar.frame.width / 2), y: 16))
-        cropButton.frame = CGRect(x: 16, y: 20, width: 84, height: 32)
-        doneButton.frame = CGRect(x: area.width - 100, y: 20, width: 84, height: 32)
-        cancelButton.frame = doneButton.frame.offsetBy(dx: -90, dy: 0)
-        dimensions.frame = CGRect(x: round(area.midX) - 90, y: 26, width: 180, height: 20)
+        copyButton.frame = CGRect(x: 14, y: 20, width: 96, height: 32)
+        fitButton.frame = CGRect(x: 116, y: 20, width: 32, height: 32)
+        saveButton.frame = CGRect(x: area.width - 94, y: 20, width: 78, height: 32)
+        cancelButton.frame = saveButton.frame.offsetBy(dx: -82, dy: 0)
 
-        let region = isCropping ? sourceBounds : art.rect
-        let zoom = min(2, (area.width - 40) / region.width, (area.height - 92) / region.height)
+        // Keep small captures legible. The dimmed margin is part of the frozen
+        // source, so an edge can be dragged outward without entering a mode.
+        let region = fitOriginal ? sourceBounds : art.rect
+        let zoom = min(2, (area.width - 72) / region.width, (area.height - 128) / region.height)
         guard zoom > 0 else { return }
         canvasUnit = 1 / zoom
-        let pad = isCropping ? 10 * canvasUnit : 0
+        let pad = 24 * canvasUnit
         let viewport = region.insetBy(dx: -pad, dy: -pad)
         let width = viewport.width * zoom
         let height = viewport.height * zoom
@@ -146,47 +180,5 @@ extension Session {
         canvas.frame = frame
         canvas.bounds = CGRect(origin: .zero, size: viewport.size)
         canvas.needsDisplay = true
-    }
-
-    @objc private func cropAction() {
-        if isCropping { resetCrop() } else { beginCrop() }
-    }
-
-    func beginCrop() {
-        guard !isCropping, let session = canvas.session, session.gesture == nil else { return }
-        session.commitText()
-        cropStart = session.art
-        session.pick(.select)
-    }
-
-    func resetCrop() {
-        guard isCropping, let session = canvas.session else { return }
-        session.art?.rect = sourceBounds
-        session.refresh()
-    }
-
-    @objc private func cancelCrop() { endCrop(apply: false) }
-
-    func endCrop(apply: Bool) {
-        guard let session = canvas.session, let original = cropStart, let current = session.art else {
-            return
-        }
-        cropStart = nil
-        session.art = original
-        if apply && original.rect != current.rect {
-            session.change(current)
-        } else {
-            session.refresh()
-        }
-    }
-
-    @objc private func done() {
-        guard let session = canvas.session, session.gesture == nil else { return }
-        if isCropping {
-            endCrop(apply: true)
-        } else {
-            session.commitText()
-            session.previewSelection()
-        }
     }
 }

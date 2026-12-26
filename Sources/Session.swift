@@ -33,7 +33,6 @@ import UniformTypeIdentifiers
     var finished = false
     lazy var bar = Toolbar(self)
     lazy var clipboard = NSPasteboard.general
-    var preview: PreviewPanel?
     private var monitor: Any?
     var gesture: Gesture?
     private var previous = NSWorkspace.shared.frontmostApplication
@@ -91,7 +90,6 @@ import UniformTypeIdentifiers
     func finish() {
         guard !finished else { return }
         finished = true
-        closePreview()
         if field != nil { commitText(cancel: true) }
         if let monitor { NSEvent.removeMonitor(monitor) }
         for panel in panels {
@@ -327,6 +325,8 @@ import UniformTypeIdentifiers
     }
 
     func key(_ event: NSEvent) -> Bool {
+        if editor?.attachedSheet != nil { return false }
+        if editor?.writing == true { return true }
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         let cmd = event.modifierFlags.contains(.command)
         let shift = event.modifierFlags.contains(.shift)
@@ -359,8 +359,6 @@ import UniformTypeIdentifiers
                 self.gesture = nil
                 draft = nil
                 refresh()
-            } else if let editor, editor.isCropping {
-                editor.endCrop(apply: false)
             } else if art?.selection != nil || tool != .select {
                 pick(.select)
             } else {
@@ -369,13 +367,6 @@ import UniformTypeIdentifiers
             return true
         }
         guard !loading, gesture == nil else { return true }
-        if let editor, editor.isCropping {
-            if cmd && key == "a" { editor.resetCrop() }
-            else if cmd && (key == "z" || key == "w") { editor.endCrop(apply: false) }
-            else if !cmd && (event.keyCode == 36 || event.keyCode == 76) { editor.endCrop(apply: true) }
-            else if cmd { return false }
-            return true
-        }
         if !cmd, art?.selection != nil {
             let step: CGFloat = shift ? 10 : 1
             switch event.keyCode {
@@ -398,7 +389,6 @@ import UniformTypeIdentifiers
             switch key {
             case "a":
                 if let editor {
-                    editor.beginCrop()
                     editor.resetCrop()
                     return true
                 }
@@ -424,7 +414,7 @@ import UniformTypeIdentifiers
             case "l": pick(.arrow, withTip: false)
             case "p": pick(.pen)
             case "t": pick(.text)
-            case "\r", "\u{3}": if editor != nil { previewSelection() } else { output(save: false) }
+            case "\r", "\u{3}": output(save: editor != nil)
             case "\u{7f}", "\u{f728}": if shift { clear() } else { deleteSelection() }
             default: return false
             }
@@ -446,7 +436,11 @@ import UniformTypeIdentifiers
 
     func output(save: Bool) {
         commitText()
-        guard let art, !App.shared.busy, preview == nil else { return }
+        guard let art, !App.shared.busy else { return }
+        if let editor {
+            if save { editor.saveAs() } else { editor.copySelection() }
+            return
+        }
         var url: URL?
         if save {
             let dialog = savePanel()

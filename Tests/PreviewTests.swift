@@ -50,28 +50,27 @@ extension Smoke {
         precondition(s.art?.marks.count == 1)
         s.down(at: center)
         s.up(at: center)
-        precondition(s.preview == nil && board.data(forType: .png) == nil)
+        precondition(s.editor == nil && board.data(forType: .png) == nil)
         let before = s.art!
         let expected = PNG.encode(before.render(s.screens, window: nil)!)!
         s.down(at: center, clicks: 2)
         s.up(at: center)
-        let preview = s.preview!
-        precondition(preview.isVisible && s.panels.allSatisfy { !$0.isVisible })
+        let preview = s.editor!
+        precondition(preview.isVisible && s.panels.count == 1 && !s.bar.isHidden)
         precondition(board.data(forType: .png) == expected)
-        press("kiri.preview.edit", in: preview)
-        precondition(s.preview == nil && !s.finished && s.panels.allSatisfy { $0.isVisible })
         precondition(s.art?.marks == before.marks && s.art?.rect == before.rect)
         s.undo()
         precondition(s.art?.marks.isEmpty == true)
         s.redo()
         s.down(at: center, clicks: 2)
-        press("kiri.preview.cancel", in: s.preview!)
-        precondition(s.finished && s.preview == nil && board.data(forType: .png) == expected)
+        precondition(s.editor === preview && preview.isVisible)
+        press("kiri.preview.cancel", in: preview)
+        precondition(s.finished && s.editor == nil && board.data(forType: .png) == expected)
 
         let next = try editor()
         next.down(at: center, clicks: 2)
         let result = board.data(forType: .png)!
-        let panel = next.preview!
+        let panel = next.editor!
         board.clearContents()
         board.setString("New clipboard item", forType: .string)
         await panel.save(to: target)
@@ -80,10 +79,26 @@ extension Smoke {
         precondition(next.finished && saved == result && original == retained)
         precondition(
             board.string(forType: .string) == "New clipboard item" && board.data(forType: .png) == nil)
+        // Saving after a crop and a new annotation must export the visible edits
+        // without replacing the image that was copied on double-click.
+        let changed = try editor()
+        changed.down(at: center, clicks: 2)
+        let firstCopy = board.data(forType: .png)!
+        changed.down(at: r.origin)
+        changed.up(at: a)
+        changed.pick(.box)
+        changed.down(at: center)
+        changed.up(at: b)
+        let edited = PNG.encode(changed.art!.render(changed.screens, window: nil)!)!
+        precondition(firstCopy != edited && changed.art!.rect != r && changed.art!.marks.count == 1)
+        let revised = dir.appendingPathComponent("revised.png")
+        await changed.editor!.save(to: revised)
+        let savedEdits = try Data(contentsOf: revised)
+        precondition(changed.finished && savedEdits == edited && board.data(forType: .png) == firstCopy)
         let last = try editor()
         last.down(at: center, clicks: 2)
-        last.preview!.close()
-        precondition(last.finished && last.preview == nil && board.data(forType: .png) == result)
+        last.editor!.close()
+        precondition(last.finished && last.editor == nil && board.data(forType: .png) == result)
         let file = try Session(file: source, viewport: viewport)
         file.clipboard = board
         let changeCount = board.changeCount

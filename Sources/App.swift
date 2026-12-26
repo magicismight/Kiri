@@ -58,7 +58,7 @@ import ScreenCaptureKit
     @objc func screenChanged(_ notification: Notification) {
         // Only the full-screen picker depends on live screen coordinates.
         if notification.name == NSApplication.didChangeScreenParametersNotification,
-            session?.editor != nil || session?.preview != nil
+            session?.editor != nil
         { return }
         session?.finish()
     }

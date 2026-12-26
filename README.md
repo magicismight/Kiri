@@ -6,6 +6,6 @@ Capture a menu with **⌃⌘A**. Double-click inside the selection to copy it an
 
 ![Kiri editor](docs/editor.png)
 
-In Preview, choose **Edit** to adjust the crop or change individual marks on the original snapshot. Saved PNGs flatten the marks and include only the final crop.
+Drag the edges to crop or click a mark to edit it directly in the preview. Saved PNGs flatten the marks and include only the final crop.
 
 [Install with an agent](.agents/skills/install-kiri/SKILL.md) · [Capture and annotate](.agents/skills/kiri-screenshot/SKILL.md) · [Demo source](site/index.html)
