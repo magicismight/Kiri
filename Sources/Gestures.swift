@@ -51,21 +51,27 @@ extension Session {
     }
 
     func down(at p: CGPoint, clicks: Int = 1) {
-        guard !loading, gesture == nil else { return }
+        guard !loading, !finished, preview == nil, gesture == nil else { return }
         pointer = p
         if field != nil {
             commitText()
             return
         }
-        if clicks == 2, tool == .select, let current = art,
-            var hit = current.hit(p), hit.tool == .arrow || hit.tool == .text
-        {
-            art?.selection = hit.id
-            if hit.tool == .arrow && hit.text.isEmpty {
-                hit.labelFraction = LineRoute(hit).fraction(near: p)
+        if clicks == 2, tool == .select, let current = art, current.rect.contains(p) {
+            // Only the stroke of a rectangle blocks the double-click shortcut.
+            let mark = current.marks.last { $0.contains(p) }
+            if var hit = mark, hit.tool == .arrow || hit.tool == .text {
+                art?.selection = hit.id
+                if hit.tool == .arrow && hit.text.isEmpty {
+                    hit.labelFraction = LineRoute(hit).fraction(near: p)
+                }
+                startText(hit)
+                return
             }
-            startText(hit)
-            return
+            if mark == nil, control(at: p) == nil, hitHandle(p) == nil {
+                previewSelection()
+                return
+            }
         }
         let action: Gesture.Action
         if let control = control(at: p), let mark = art?.selected {

@@ -4,11 +4,15 @@ import AppKit
     @MainActor static func main() throws {
         _ = NSApplication.shared
         try exerciseDiscovery()
-        if CommandLine.arguments.contains("--agent") || CommandLine.arguments.contains("--handoff") {
+        if CommandLine.arguments.contains("--agent") || CommandLine.arguments.contains("--handoff")
+            || CommandLine.arguments.contains("--review")
+        {
             NSApp.setActivationPolicy(.accessory)
             Task { @MainActor in
                 do {
-                    if CommandLine.arguments.contains("--handoff") {
+                    if CommandLine.arguments.contains("--review") {
+                        try await exercisePreview()
+                    } else if CommandLine.arguments.contains("--handoff") {
                         try await handoff()
                     } else {
                         try await exerciseAgent()

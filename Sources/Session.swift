@@ -30,6 +30,8 @@ import UniformTypeIdentifiers
     var loading = false
     var finished = false
     lazy var bar = Toolbar(self)
+    lazy var clipboard = NSPasteboard.general
+    var preview: PreviewPanel?
     private var monitor: Any?
     var gesture: Gesture?
     private var previous = NSWorkspace.shared.frontmostApplication
@@ -83,6 +85,7 @@ import UniformTypeIdentifiers
     func finish() {
         guard !finished else { return }
         finished = true
+        closePreview()
         if field != nil { commitText(cancel: true) }
         if let monitor { NSEvent.removeMonitor(monitor) }
         for panel in panels {
@@ -404,20 +407,24 @@ import UniformTypeIdentifiers
         return true
     }
 
+    func savePanel() -> NSSavePanel {
+        let dialog = NSSavePanel()
+        dialog.allowedContentTypes = [.png]
+        dialog.nameFieldStringValue =
+            "Kiri " + Date.now.formatted(.iso8601).replacingOccurrences(of: ":", with: "-") + ".png"
+        if let sourceURL {
+            dialog.directoryURL = sourceURL.deletingLastPathComponent()
+            dialog.nameFieldStringValue = sourceURL.deletingPathExtension().lastPathComponent + " annotated.png"
+        }
+        return dialog
+    }
+
     func output(save: Bool) {
         commitText()
-        guard let art, !App.shared.busy else { return }
+        guard let art, !App.shared.busy, preview == nil else { return }
         var url: URL?
         if save {
-            let dialog = NSSavePanel()
-            dialog.allowedContentTypes = [.png]
-            dialog.nameFieldStringValue =
-                "Kiri " + Date.now.formatted(.iso8601).replacingOccurrences(of: ":", with: "-") + ".png"
-            if let sourceURL {
-                dialog.directoryURL = sourceURL.deletingLastPathComponent()
-                dialog.nameFieldStringValue =
-                    sourceURL.deletingPathExtension().lastPathComponent + " annotated.png"
-            }
+            let dialog = savePanel()
             for panel in panels { panel.orderOut(nil) }
             guard dialog.runModal() == .OK, let target = dialog.url else {
                 restoreEditor()
@@ -442,7 +449,7 @@ import UniformTypeIdentifiers
             }
         } else {
             do {
-                try CopiedPNG.write(image, to: .general)
+                try CopiedPNG.write(image, to: clipboard)
                 finish()
             } catch {
                 restoreEditor(error: error)
@@ -450,7 +457,7 @@ import UniformTypeIdentifiers
         }
     }
 
-    private func restoreEditor(error: Error? = nil) {
+    func restoreEditor(error: Error? = nil) {
         guard !finished else { return }
         for panel in panels { panel.orderFrontRegardless() }
         currentPanel?.makeKeyAndOrderFront(nil)

@@ -40,10 +40,32 @@ final class CopiedPNG: NSObject, NSPasteboardItemDataProvider, @unchecked Sendab
         }
     }
 
-    @MainActor static func write(_ image: CGImage, to board: NSPasteboard) throws {
+    @MainActor @discardableResult
+    static func write(_ image: CGImage, to board: NSPasteboard) throws -> CopiedPNG {
+        let copy = CopiedPNG(image)
+        try copy.publish(to: board)
+        return copy
+    }
+
+    @MainActor func publish(to board: NSPasteboard) throws {
         let item = NSPasteboardItem()
-        guard item.setDataProvider(CopiedPNG(image), forTypes: [.png]) else { throw CocoaError(.fileWriteUnknown) }
+        guard item.setDataProvider(self, forTypes: [.png]) else { throw CocoaError(.fileWriteUnknown) }
         board.clearContents()
         guard board.writeObjects([item]) else { throw CocoaError(.fileWriteUnknown) }
+    }
+
+    // The preview owns the same export even if another application replaces the pasteboard.
+    func save(to url: URL) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            queue.async {
+                do {
+                    guard let data = self.data else { throw CocoaError(.fileWriteUnknown) }
+                    try data.write(to: url, options: .atomic)
+                    continuation.resume()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
     }
 }
