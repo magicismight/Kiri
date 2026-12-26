@@ -99,7 +99,12 @@ extension Smoke {
         s.field!.currentEditor()?.string = "Here"
         s.commitText()
         s.apply(.arrow(.elbow))
-        precondition(s.art?.selected?.arrowStyle == .elbow && s.art?.selected?.text == "Here")
+        s.apply(.pattern(.dashDot))
+        s.apply(.arrowheads(.both))
+        let edited = s.art!.selected!
+        precondition(edited.arrowStyle == .elbow && edited.text == "Here")
+        precondition(edited.pattern == .dashDot && edited.arrowheads == .both)
+        precondition(edited.points[0] == s.art!.resolve(link))
         precondition(s.art?.selected?.start == link)
         s.pick(.pen)
         drag(CGPoint(x: -255, y: 180), CGPoint(x: -230, y: 195))

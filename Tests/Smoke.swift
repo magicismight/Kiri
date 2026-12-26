@@ -78,6 +78,7 @@ import AppKit
             selection.resized(at: 1, to: CGPoint(x: -120, y: 160))
                 == CGRect(x: -300, y: 160, width: 200, height: 120))
         exerciseToolbar(screen)
+        try exerciseLineStyles(screen)
         let s = Session([screen, other])
         s.select(selection)
         s.change(art)
@@ -303,7 +304,7 @@ import AppKit
         let end = CGPoint(x: -215, y: 235)
         drag(start, end)
         let plain = s.art!.selected!
-        precondition(!plain.showsTip && s.tool == .select)
+        precondition(plain.arrowheads == .none && s.tool == .select)
         func hasLabelBackground() -> Bool {
             s.bar.styleMenu()?.item(withTitle: "Label Background")?.submenu != nil
         }
@@ -323,10 +324,10 @@ import AppKit
         precondition(s.art!.selected == plain)
         s.redo()
         precondition(s.art!.selected == labeled)
-        s.apply(.tip(true))
+        s.apply(.arrowheads(.end))
         s.apply(.fontSize(18))
         let withTip = s.art!.selected!
-        precondition(withTip.showsTip && withTip.text == "Note" && withTip.fontSize == 18)
+        precondition(withTip.arrowheads == .end && withTip.text == "Note" && withTip.fontSize == 18)
         drag(at, LineRoute(withTip).point(at: 0.7))
         let movedText = s.art!.selected!
         precondition(abs(movedText.labelFraction - 0.7) < 0.001 && movedText.points == plain.points)
@@ -379,7 +380,7 @@ import AppKit
         s.undo()
         precondition(s.art!.selected!.text == "Updated" && s.art!.selected!.labelBackground == .black)
         press("a", 0)
-        precondition(s.showsTip)
+        precondition(s.arrowheads == .end)
         s.select(frame)
         press("l", 37)
         s.down(at: start)

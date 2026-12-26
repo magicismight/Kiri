@@ -29,7 +29,8 @@ struct Mark: Equatable {
     var arrowStyle: ArrowStyle = .straight
     var start: Connection?
     var end: Connection?
-    var showsTip = true
+    var arrowheads: Arrowheads = .end
+    var pattern: LinePattern = .solid
     var bend: CGSize = .zero
     var labelFraction: CGFloat = 0.5
     var labelRect: CGRect = .null
@@ -57,13 +58,19 @@ struct Mark: Equatable {
         switch tool {
         case .box: return NSBezierPath(rect: CGRect(from: a, to: b))
         case .text: return NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5)
-        case .arrow: return LineRoute(self).path(width: width, showTip: showsTip)
+        case .arrow: return LineRoute(self).path(width: width, arrowheads: arrowheads)
         case .pen, .select:
             let stroke = NSBezierPath()
             stroke.move(to: a)
             for p in points.dropFirst() { stroke.line(to: p) }
             return stroke
         }
+    }
+
+    // The whole path remains selectable, including the spaces between dashes.
+    var strokePath: NSBezierPath {
+        guard tool == .arrow, pattern != .solid else { return path }
+        return LineRoute(self).path(width: width, arrowheads: arrowheads, pattern: pattern)
     }
 
     var outerBounds: CGRect {
@@ -98,7 +105,7 @@ struct Mark: Equatable {
             (text as NSString).draw(at: a, withAttributes: [.foregroundColor: color, .font: font])
             guard border != nil else { return }
         }
-        let stroke = path
+        let stroke = strokePath
         stroke.lineJoinStyle = .round
         stroke.lineCapStyle = .round
         let hasLabel = tool == .arrow && !text.isEmpty

@@ -70,7 +70,7 @@ import AppKit
         shape.frame = visible.offsetBy(dx: -screen.minX, dy: -screen.minY)
         shape.masksToBounds = true
         var transform = CGAffineTransform(translationX: -visible.minX, y: -visible.minY)
-        shape.path = mark.path.cgPath.copy(using: &transform)
+        shape.path = mark.strokePath.cgPath.copy(using: &transform)
         shape.lineWidth = mark.width
         shape.strokeColor = mark.color.cgColor
         guard mark.tool == .arrow else { return false }

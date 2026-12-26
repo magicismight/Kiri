@@ -20,6 +20,36 @@ struct Connection: Equatable {
     let side: Side
 }
 
+enum LinePattern: String, CaseIterable {
+    case solid, dashed, dotted
+    case dashDot = "dash-dot"
+
+    func lengths(width: CGFloat) -> [CGFloat] {
+        // Round caps lengthen each segment by one stroke width.
+        let unit = max(1.5, width)
+        let dot: CGFloat = 0.01
+        switch self {
+        case .solid: return []
+        case .dashed: return [3.5 * unit, 2.5 * unit]
+        case .dotted: return [dot, 2.5 * unit]
+        case .dashDot: return [3.5 * unit, 2.5 * unit, dot, 2.5 * unit]
+        }
+    }
+}
+
+enum Arrowheads: String, CaseIterable {
+    case none, start, end, both
+
+    var symbol: String {
+        switch self {
+        case .none: "minus"
+        case .start: "arrow.left"
+        case .end: "arrow.right"
+        case .both: "arrow.left.and.right"
+        }
+    }
+}
+
 enum ArrowStyle: String, CaseIterable {
     case straight = "Straight"
     case elbow = "Elbow"
@@ -57,6 +87,7 @@ struct LineRoute {
     let shaft = NSBezierPath()
     var handle: CGPoint?
     var axis: Axis = .both
+    private var afterStart: CGPoint
     private var beforeTip: CGPoint
     private let a: CGPoint
     private let b: CGPoint
@@ -64,6 +95,7 @@ struct LineRoute {
     init(_ mark: Mark) {
         a = mark.points[0]
         b = mark.points.last ?? a
+        afterStart = b
         beforeTip = a
         shaft.move(to: a)
         let dx = b.x - a.x
@@ -87,7 +119,8 @@ struct LineRoute {
             v.y += bend.height * 4 / 3
             handle = CGPoint(x: (a.x + b.x + 3 * (u.x + v.x)) / 8, y: (a.y + b.y + 3 * (u.y + v.y)) / 8)
             shaft.curve(to: b, controlPoint1: u, controlPoint2: v)
-            beforeTip = v
+            if u != a { afterStart = u }
+            if v != b { beforeTip = v }
         case .elbow:
             let mid = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
             var corners: [CGPoint]
@@ -111,6 +144,7 @@ struct LineRoute {
                 corners = [CGPoint(x: a.x, y: y), CGPoint(x: b.x, y: y)]
             }
             for p in corners where p != beforeTip && p != b {
+                if beforeTip == a { afterStart = p }
                 shaft.line(to: p)
                 beforeTip = p
             }
@@ -118,16 +152,28 @@ struct LineRoute {
         }
     }
 
-    func path(width: CGFloat, showTip: Bool) -> NSBezierPath {
+    func path(width: CGFloat, arrowheads: Arrowheads, pattern: LinePattern = .solid) -> NSBezierPath {
         let length = a.distance(to: b)
-        guard showTip, length > 0 else { return shaft }
-        let path = shaft.copy() as! NSBezierPath
-        let angle = atan2(b.y - beforeTip.y, b.x - beforeTip.x)
-        let head = min(length * 0.6, max(12, width * 4.5))
-        for delta in [-0.5, 0.5] {
-            path.move(to: b)
-            path.line(to: CGPoint(x: b.x - head * cos(angle + delta), y: b.y - head * sin(angle + delta)))
+        guard length > 0 else { return shaft }
+        let path: NSBezierPath
+        if pattern == .solid {
+            guard arrowheads != .none else { return shaft }
+            path = shaft.copy() as! NSBezierPath
+        } else {
+            let dashes = shaft.cgPath.copy(dashingWithPhase: 0, lengths: pattern.lengths(width: width))
+            path = NSBezierPath(cgPath: dashes)
         }
+        // Add the heads after dashing so both ends always have a solid outline.
+        func head(at tip: CGPoint, from p: CGPoint) {
+            let angle = atan2(tip.y - p.y, tip.x - p.x)
+            let size = min(length * (arrowheads == .both ? 0.4 : 0.6), max(12, width * 4.5))
+            for delta in [-0.5, 0.5] {
+                path.move(to: tip)
+                path.line(to: CGPoint(x: tip.x - size * cos(angle + delta), y: tip.y - size * sin(angle + delta)))
+            }
+        }
+        if arrowheads == .start || arrowheads == .both { head(at: a, from: afterStart) }
+        if arrowheads == .end || arrowheads == .both { head(at: b, from: beforeTip) }
         return path
     }
 
@@ -193,7 +239,7 @@ extension Mark {
         let w = ceil(size.width) + 12
         let h = ceil(size.height) + 6
         let route = LineRoute(self)
-        let clearance = showsTip ? max(12, width * 4.5) : 6
+        let clearance = arrowheads == .none ? 6 : max(12, width * 4.5)
         let extent = route.shaft.bounds.width < 1 ? h : hypot(w, h)
         let center = route.point(at: labelFraction, inset: extent / 2 + clearance)
         var r = CGRect(x: round(center.x - w / 2), y: round(center.y - h / 2), width: w, height: h)

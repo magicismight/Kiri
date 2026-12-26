@@ -7,7 +7,8 @@ enum Format {
     case border(NSColor?)
     case borderWidth(CGFloat)
     case arrow(ArrowStyle)
-    case tip(Bool)
+    case arrowheads(Arrowheads)
+    case pattern(LinePattern)
     case labelBackground(NSColor?)
 }
 
@@ -25,7 +26,8 @@ extension Session {
             case .arrow(let style):
                 if mark.arrowStyle != style { mark.bend = .zero }
                 mark.arrowStyle = style
-            case .tip(let enabled): mark.showsTip = enabled
+            case .arrowheads(let ends): mark.arrowheads = ends
+            case .pattern(let pattern): mark.pattern = pattern
             case .labelBackground(let c): mark.labelBackground = c
             }
             put(mark)
@@ -39,11 +41,40 @@ extension Session {
                 borderWidth = value
                 if border == nil { border = color }
             case .arrow(let style): arrowStyle = style
-            case .tip(let enabled): showsTip = enabled
+            case .arrowheads(let ends): arrowheads = ends
+            case .pattern(let value): pattern = value
             case .labelBackground: return
             }
             bar.update()
         }
+    }
+
+    func lineMenu(at point: CGPoint) -> NSMenu? {
+        guard let line = art?.hit(point), line.tool == .arrow else { return nil }
+        commitText()
+        tool = .select
+        art?.selection = line.id
+        refresh()
+        return bar.styleMenu()
+    }
+}
+
+extension LinePattern {
+    @MainActor var sample: NSImage {
+        let image = NSImage(size: CGSize(width: 36, height: 16), flipped: false) { _ in
+            let path = NSBezierPath()
+            path.move(to: CGPoint(x: 1, y: 8))
+            path.line(to: CGPoint(x: 35, y: 8))
+            path.lineWidth = 2
+            path.lineCapStyle = .round
+            let dash = self.lengths(width: path.lineWidth)
+            if !dash.isEmpty { path.setLineDash(dash, count: dash.count, phase: 0) }
+            NSColor.black.setStroke()
+            path.stroke()
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 }
 
@@ -91,7 +122,8 @@ extension Session {
 @MainActor final class Toolbar: NSView {
     private enum Action: Equatable {
         case tool(Tool)
-        case color, width, size, border, labelBackground, style, format, undo, redo, clear, cancel, save, copy
+        case color, width, size, border, labelBackground, style, pattern, arrowheads, format
+        case undo, redo, clear, cancel, save, copy
     }
 
     private enum Metrics {
@@ -263,7 +295,7 @@ extension Session {
             b.isCurrent = action == .tool(s.tool)
             switch action {
             case .tool(.arrow):
-                let line = s.tool == .arrow && !s.showsTip
+                let line = s.arrowheads == .none
                 if line != showingLine {
                     showingLine = line
                     b.image = NSImage(
@@ -284,7 +316,7 @@ extension Session {
                 let hint =
                     tool == .text
                     ? "Style · Border and Text Size"
-                    : tool == .arrow ? "Style · Line, Arrowhead and Label" : "Style"
+                    : tool == .arrow ? "Style · Line, Path and Arrowheads" : "Style"
                 b.toolTip = hint
                 b.setAccessibilityLabel(hint)
             case .undo: b.isEnabled = !s.past.isEmpty || s.typing != nil
@@ -336,8 +368,13 @@ extension Session {
             func group(_ title: String, _ setting: Action, _ symbol: String) {
                 let nested = self.menu(for: setting, in: s)
                 let parent = menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
-                parent.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+                parent.image = setting == .pattern
+                    ? (mark?.pattern ?? s.pattern).sample
+                    : NSImage(systemSymbolName: symbol, accessibilityDescription: title)
                 parent.submenu = nested
+            }
+            if tool == .arrow {
+                group("Line Style", .pattern, "line.diagonal")
             }
             if tool == .text {
                 group("Border", .border, "rectangle")
@@ -345,7 +382,8 @@ extension Session {
                 group("Line Width", .width, "lineweight")
             }
             if tool == .arrow {
-                group("Line Style", .style, (mark?.arrowStyle ?? s.arrowStyle).symbol)
+                group("Path", .style, (mark?.arrowStyle ?? s.arrowStyle).symbol)
+                group("Arrowheads", .arrowheads, (mark?.arrowheads ?? s.arrowheads).symbol)
                 if mark?.text.isEmpty == false {
                     group("Label Background", .labelBackground, "character.textbox")
                 }
@@ -396,10 +434,17 @@ extension Session {
             for size: CGFloat in [12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 80, 96] {
                 item("\(Int(size)) pt", .fontSize(size), size == (mark?.fontSize ?? s.fontSize), in: menu)
             }
+        case .pattern:
+            for pattern in LinePattern.allCases {
+                item(pattern.rawValue.capitalized, .pattern(pattern), pattern == (mark?.pattern ?? s.pattern),
+                     image: pattern.sample, in: menu)
+            }
+        case .arrowheads:
+            for ends in Arrowheads.allCases {
+                item(ends.rawValue.capitalized, .arrowheads(ends), ends == (mark?.arrowheads ?? s.arrowheads),
+                     image: NSImage(systemSymbolName: ends.symbol, accessibilityDescription: nil), in: menu)
+            }
         case .style:
-            let tip = mark?.showsTip ?? s.showsTip
-            item(tip ? "Remove Arrowhead" : "Add Arrowhead", .tip(!tip), false, in: menu)
-            menu.addItem(.separator())
             for style in ArrowStyle.allCases {
                 item(
                     style.rawValue, .arrow(style), style == (mark?.arrowStyle ?? s.arrowStyle),

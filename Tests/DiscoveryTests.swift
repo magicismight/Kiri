@@ -24,6 +24,13 @@ extension Smoke {
         let topics = try AgentCLI.discover(["help", "marks"])!["types"] as! [String]
         for type in topics {
             let leaf = try AgentCLI.discover(["help", "marks", type])!
+            let options = leaf["options"] as! AgentCLI.Object
+            if type == "line" || type == "arrow" {
+                precondition(options["pattern"] as? [String] == LinePattern.allCases.map(\.rawValue))
+                precondition(options["arrowheads"] as? [String] == Arrowheads.allCases.map(\.rawValue))
+            } else {
+                precondition(options["pattern"] == nil && options["arrowheads"] == nil)
+            }
             let sample = try JSONSerialization.data(withJSONObject: leaf["example"]!)
             let marks = try AgentMark.parse(sample)
             precondition(marks.count == 1 && marks.first?.type == type)

@@ -26,7 +26,8 @@ import UniformTypeIdentifiers
     var border: NSColor?
     var borderWidth: CGFloat = 2
     var arrowStyle: ArrowStyle = .straight
-    var showsTip = true
+    var arrowheads: Arrowheads = .end
+    var pattern: LinePattern = .solid
     var field: NSTextField?
     var typing: Mark?
     var loading = false
@@ -186,11 +187,11 @@ import UniformTypeIdentifiers
         if let art, !art.marks.isEmpty { change(Artwork(rect: art.rect)) }
     }
 
-    func pick(_ tool: Tool, withTip: Bool = true) {
+    func pick(_ tool: Tool, arrowheads: Arrowheads? = nil) {
         commitText()
         art?.selection = nil
         self.tool = tool
-        if tool == .arrow { showsTip = withTip }
+        if let arrowheads, tool == .arrow { self.arrowheads = arrowheads }
         refresh()
     }
 
@@ -410,8 +411,8 @@ import UniformTypeIdentifiers
             switch key {
             case "v": pick(.select)
             case "r": pick(.box)
-            case "a": pick(.arrow)
-            case "l": pick(.arrow, withTip: false)
+            case "a": pick(.arrow, arrowheads: .end)
+            case "l": pick(.arrow, arrowheads: Arrowheads.none)
             case "p": pick(.pen)
             case "t": pick(.text)
             case "\r", "\u{3}": output(save: editor != nil)

@@ -67,6 +67,10 @@ struct AgentError: Error {
 
     static var schema: Object {
         let output = ["path": "absolute PNG path", "width": "pixels", "height": "pixels", "marks": "count"]
+        let line: Object = [
+            "from": "[x,y]", "to": "[x,y]",
+            "optional": ["text", "style", "pattern", "arrowheads", "size", "background"],
+        ]
         return [
             "name": "kiri", "version": version, "schemaVersion": 1, "format": "json",
             "commands": [
@@ -95,13 +99,14 @@ struct AgentError: Error {
             ] as Object,
             "marks": [
                 "rect": ["rect": "[x,y,w,h]"],
-                "line": ["from": "[x,y]", "to": "[x,y]", "optional": ["text", "style", "size", "background"]],
-                "arrow": ["from": "[x,y]", "to": "[x,y]", "optional": ["text", "style", "size", "background"]],
+                "line": line, "arrow": line,
                 "text": ["at": "[x,y]", "text": "string", "optional": ["size", "border"]],
                 "pen": ["points": "[[x,y],...]"],
             ] as Object,
             "options": [
                 "style": ["straight", "elbow", "curve"],
+                "pattern": LinePattern.allCases.map(\.rawValue),
+                "arrowheads": Arrowheads.allCases.map(\.rawValue),
                 "color": ["#RRGGBB", "red", "orange", "yellow", "green", "blue", "purple", "black", "white"],
                 "width": [0.5, 128], "size": [4, 512],
             ] as Object,

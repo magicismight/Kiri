@@ -5,7 +5,7 @@ struct AgentMark: Codable, Sendable {
     let type: String
     var rect, from, to, at: [CGFloat]?
     var points: [[CGFloat]]?
-    var text, style, color, background, border: String?
+    var text, style, pattern, arrowheads, color, background, border: String?
     var width, size: CGFloat?
 
     static func parse(_ data: Data) throws -> [AgentMark] {
@@ -73,7 +73,19 @@ struct AgentMark: Codable, Sendable {
             let b = try point(to)
             guard a != b else { throw invalid("Use two different endpoints.") }
             var result = make(.arrow, [a, b])
-            result.showsTip = type == "arrow"
+            result.arrowheads = type == "arrow" ? .end : .none
+            if let arrowheads {
+                guard let ends = Arrowheads(rawValue: arrowheads) else {
+                    throw invalid("Expected arrowheads to be none, start, end or both.")
+                }
+                result.arrowheads = ends
+            }
+            if let pattern {
+                guard let value = LinePattern(rawValue: pattern) else {
+                    throw invalid("Expected pattern to be solid, dashed, dotted or dash-dot.")
+                }
+                result.pattern = value
+            }
             result.text = text ?? ""
             if let background { result.labelBackground = try paint(background) }
             if let style {

@@ -135,7 +135,12 @@ import AppKit
         session?.up(at: location(event), shift: event.modifierFlags.contains(.shift))
     }
     override func rightMouseDown(with event: NSEvent) {
-        if session?.editor == nil { session?.finish() }
+        guard let session, session.gesture == nil, !session.loading, session.editor?.writing != true else { return }
+        if let menu = session.lineMenu(at: location(event)) {
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+        } else if session.editor == nil {
+            session.finish()
+        }
     }
 
     override func draw(_ dirtyRect: NSRect) {

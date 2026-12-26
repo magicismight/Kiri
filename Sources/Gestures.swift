@@ -90,7 +90,8 @@ extension Session {
                 let start = side.point(on: mark.outerBounds)
                 draft = Mark(
                     tool: .arrow, color: mark.color, width: width, fontSize: fontSize,
-                    points: [start, start], arrowStyle: arrowStyle, start: Connection(id: mark.id, side: side))
+                    points: [start, start], arrowStyle: arrowStyle, start: Connection(id: mark.id, side: side),
+                    arrowheads: arrowheads, pattern: pattern)
                 action = .draw
             case .bend: action = .bend
             case .corner(let i): action = .corner(i)
@@ -119,7 +120,8 @@ extension Session {
                 }
                 if tool == .arrow {
                     mark.arrowStyle = arrowStyle
-                    mark.showsTip = showsTip
+                    mark.arrowheads = arrowheads
+                    mark.pattern = pattern
                     mark.start = current.connection(near: p, excluding: nil)
                     mark.points = [current.resolve(mark.start) ?? p, p]
                 }

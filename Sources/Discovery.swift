@@ -101,7 +101,9 @@ extension AgentCLI {
         guard words.count == 1, let example = examples[type], let marks = schema["marks"] as? Object,
             let fields = marks[type], var options = schema["options"] as? Object
         else { throw AgentError("invalid_arguments", "Unknown mark. Run kiri help marks.") }
-        if type != "arrow" && type != "line" { options.removeValue(forKey: "style") }
+        if type != "arrow" && type != "line" {
+            for key in ["style", "pattern", "arrowheads"] { options.removeValue(forKey: key) }
+        }
         if type == "rect" || type == "pen" { options.removeValue(forKey: "size") }
         if type == "pen" { options["points"] = [2, 8192] }
         if type == "text" || type == "arrow" || type == "line" { options["maxTextLength"] = 2048 }
