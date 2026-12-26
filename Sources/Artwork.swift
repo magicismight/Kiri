@@ -189,7 +189,7 @@ struct Artwork {
     }
 
     @MainActor func render(_ displays: [Display], window: Display?) -> CGImage? {
-        let scale = scale(on: displays)
+        let scale = window?.scale ?? scale(on: displays)
         let width = Int((rect.width * scale).rounded())
         let height = Int((rect.height * scale).rounded())
         guard width > 0, height > 0, width * height <= 128_000_000 else { return nil }
@@ -200,7 +200,8 @@ struct Artwork {
         {
             return source.image.cropping(
                 to: CGRect(
-                    x: (rect.minX - source.rect.minX) * scale, y: (rect.minY - source.rect.minY) * scale,
+                    x: ((rect.minX - source.rect.minX) * scale).rounded(),
+                    y: ((rect.minY - source.rect.minY) * scale).rounded(),
                     width: CGFloat(width), height: CGFloat(height)))
         }
         guard

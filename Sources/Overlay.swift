@@ -1,22 +1,27 @@
 import AppKit
 
-@MainActor final class Overlay: NSPanel {
+@MainActor class CanvasPanel: NSPanel {
     let canvas: Canvas
     override var canBecomeKey: Bool { true }
-    init(display: Display, session: Session) {
-        canvas = Canvas(display, session)
-        super.init(
-            contentRect: canvas.viewport.flip(session.height), styleMask: .borderless, backing: .buffered,
-            defer: false)
-        level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+    init(canvas: Canvas, rect: CGRect, style: NSWindow.StyleMask) {
+        self.canvas = canvas
+        super.init(contentRect: rect, styleMask: style, backing: .buffered, defer: false)
         isReleasedWhenClosed = false
+        hidesOnDeactivate = false
+        acceptsMouseMovedEvents = true
+        animationBehavior = .none
+    }
+}
+
+@MainActor final class Overlay: CanvasPanel {
+    init(display: Display, session: Session) {
+        let canvas = Canvas(display, session)
+        super.init(canvas: canvas, rect: canvas.viewport.flip(session.height), style: .borderless)
+        level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         isOpaque = true
         backgroundColor = .black
         hasShadow = false
-        hidesOnDeactivate = false
-        acceptsMouseMovedEvents = true
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        animationBehavior = .none
         contentView = canvas
         setFrame(canvas.viewport.flip(session.height), display: true)
     }
@@ -28,7 +33,7 @@ import AppKit
     override var isOpaque: Bool { true }
     private var preview: DragPreview?
     let display: Display
-    let viewport: CGRect
+    var viewport: CGRect
     weak var session: Session?
     init(_ display: Display, _ session: Session) {
         self.display = display
@@ -74,7 +79,7 @@ import AppKit
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseMoved(with event: NSEvent) {
         guard let session else { return }
-        session.updatePointer()
+        if session.editor != nil { session.pointer = location(event) } else { session.updatePointer() }
         if let bar = toolbarFrame, bar.contains(session.pointer) {
             NSCursor.arrow.set()
             return
@@ -89,6 +94,12 @@ import AppKit
                 NSCursor.resizeUpDown.set()
             } else if i == 3 || i == 5 {
                 NSCursor.resizeLeftRight.set()
+            } else {
+                NSCursor.crosshair.set()
+            }
+        } else if session.editor?.isCropping == true {
+            if session.art?.rect.contains(session.pointer) == true {
+                NSCursor.openHand.set()
             } else {
                 NSCursor.crosshair.set()
             }
@@ -108,8 +119,16 @@ import AppKit
         }
     }
     private func location(_ event: NSEvent) -> CGPoint {
-        let point = convert(event.locationInWindow, from: nil)
-        return CGPoint(x: round(viewport.minX + point.x), y: round(viewport.minY + point.y))
+        let local = convert(event.locationInWindow, from: nil)
+        let point = CGPoint(x: viewport.minX + local.x, y: viewport.minY + local.y)
+        if let editor = session?.editor {
+            let origin = editor.sourceBounds.origin
+            let scale = editor.layers.first { $0.rect.contains(point) }?.scale ?? display.scale
+            return CGPoint(
+                x: origin.x + round((point.x - origin.x) * scale) / scale,
+                y: origin.y + round((point.y - origin.y) * scale) / scale)
+        }
+        return CGPoint(x: round(point.x), y: round(point.y))
     }
     override func mouseDown(with event: NSEvent) {
         window?.makeKey()
@@ -121,31 +140,44 @@ import AppKit
     override func mouseUp(with event: NSEvent) {
         session?.up(at: location(event), shift: event.modifierFlags.contains(.shift))
     }
-    override func rightMouseDown(with event: NSEvent) { session?.finish() }
+    override func rightMouseDown(with event: NSEvent) {
+        if session?.editor == nil { session?.finish() }
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let session, let ctx = NSGraphicsContext.current?.cgContext else { return }
         let screen = viewport
         ctx.translateBy(x: -screen.minX, y: -screen.minY)
-        if session.sourceURL != nil {
+        let editor = session.editor
+        if let editor {
+            NSColor.windowBackgroundColor.setFill()
+            screen.fill()
+            ctx.saveGState()
+            ctx.clip(to: editor.sourceBounds)
+            for layer in editor.layers where layer.rect.intersects(screen) { layer.draw(operation: .sourceOver) }
+            ctx.restoreGState()
+        } else if session.sourceURL != nil {
             NSColor.windowBackgroundColor.setFill()
             screen.fill()
             display.draw(operation: .sourceOver)
         } else {
             display.draw()
         }
-        if let single = session.single {
+        if editor == nil, let single = session.single {
             NSColor(white: 0.13, alpha: 1).setFill()
             single.rect.fill()
             single.draw()
         }
         if preview?.framing == true { return }
         let r = session.art?.rect ?? session.hover
-        let tint = NSBezierPath(rect: screen)
-        tint.windingRule = .evenOdd
-        if let r { tint.appendRect(r) }
-        NSColor.black.withAlphaComponent(0.43).setFill()
-        tint.fill()
+        let framing = editor?.isCropping ?? true
+        if framing {
+            let tint = NSBezierPath(rect: editor?.sourceBounds ?? screen)
+            tint.windingRule = .evenOdd
+            if let r { tint.appendRect(r) }
+            NSColor.black.withAlphaComponent(0.43).setFill()
+            tint.fill()
+        }
         let blue = NSColor.controlAccentColor
         if let r, !r.isEmpty {
             NSGraphicsContext.saveGraphicsState()
@@ -176,20 +208,24 @@ import AppKit
                 }
             }
             NSGraphicsContext.restoreGraphicsState()
+            guard framing else { return }
+            let unit = editor?.canvasUnit ?? 1
             blue.setStroke()
-            let edge = NSBezierPath(rect: r.insetBy(dx: -0.5, dy: -0.5))
-            edge.lineWidth = 1.5
+            let edge = NSBezierPath(rect: r.insetBy(dx: -0.5 * unit, dy: -0.5 * unit))
+            edge.lineWidth = 1.5 * unit
             edge.stroke()
             if let art = session.art {
                 for (i, p) in r.handles.enumerated() where i != 4 {
                     let handle = NSBezierPath(
-                        roundedRect: CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8), xRadius: 2, yRadius: 2)
+                        roundedRect: CGRect(x: p.x - 4 * unit, y: p.y - 4 * unit, width: 8 * unit, height: 8 * unit),
+                        xRadius: 2 * unit, yRadius: 2 * unit)
+                    handle.lineWidth = unit
                     NSColor.white.setFill()
                     handle.fill()
                     handle.stroke()
                 }
-                let scale = art.scale(on: session.screens)
-                if r.intersects(screen) {
+                if editor == nil, r.intersects(screen) {
+                    let scale = session.single?.scale ?? art.scale(on: session.screens)
                     badge(
                         "\(Int((r.width*scale).rounded())) × \(Int((r.height*scale).rounded()))",
                         at: CGPoint(x: max(screen.minX + 10, r.minX), y: max(screen.minY + 10, r.minY - 32)))
@@ -206,12 +242,13 @@ import AppKit
     }
 
     private func dot(_ p: CGPoint, active: Bool = false) {
-        let radius: CGFloat = active ? 6 : 4.5
+        let unit = session?.editor?.canvasUnit ?? 1
+        let radius: CGFloat = (active ? 6 : 4.5) * unit
         let circle = NSBezierPath(
             ovalIn: CGRect(x: p.x - radius, y: p.y - radius, width: 2 * radius, height: 2 * radius))
         NSColor.controlAccentColor.setFill()
         NSColor.white.setStroke()
-        circle.lineWidth = 1.5
+        circle.lineWidth = 1.5 * unit
         circle.fill()
         circle.stroke()
     }
@@ -226,18 +263,20 @@ import AppKit
     }
 
     private func drawSelection(_ mark: Mark) {
+        let unit = session?.editor?.canvasUnit ?? 1
         if mark.tool == .arrow {
             if let p = mark.bendControl {
+                let size = 6 * unit
                 let diamond = NSBezierPath()
-                diamond.move(to: CGPoint(x: p.x, y: p.y - 6))
-                diamond.line(to: CGPoint(x: p.x + 6, y: p.y))
-                diamond.line(to: CGPoint(x: p.x, y: p.y + 6))
-                diamond.line(to: CGPoint(x: p.x - 6, y: p.y))
+                diamond.move(to: CGPoint(x: p.x, y: p.y - size))
+                diamond.line(to: CGPoint(x: p.x + size, y: p.y))
+                diamond.line(to: CGPoint(x: p.x, y: p.y + size))
+                diamond.line(to: CGPoint(x: p.x - size, y: p.y))
                 diamond.close()
                 NSColor.white.setFill()
                 diamond.fill()
                 NSColor.controlAccentColor.setStroke()
-                diamond.lineWidth = 2
+                diamond.lineWidth = 2 * unit
                 diamond.stroke()
             }
             for p in mark.points { dot(p) }
@@ -246,19 +285,20 @@ import AppKit
         let rect = mark.outerBounds.insetBy(dx: -4, dy: -4)
         let frame = NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3)
         NSColor.white.withAlphaComponent(0.75).setStroke()
-        frame.lineWidth = 2
+        frame.lineWidth = 2 * unit
         frame.stroke()
         NSColor.controlAccentColor.setStroke()
-        frame.lineWidth = 1.25
-        frame.setLineDash([4, 3], count: 2, phase: 0)
+        frame.lineWidth = 1.25 * unit
+        frame.setLineDash([4 * unit, 3 * unit], count: 2, phase: 0)
         frame.stroke()
         if mark.tool == .box {
             let handles = rect.handles
             for i in [0, 2, 6, 8] {
                 let p = handles[i]
                 let square = NSBezierPath(
-                    roundedRect: CGRect(x: p.x - 3.5, y: p.y - 3.5, width: 7, height: 7), xRadius: 1.5,
-                    yRadius: 1.5)
+                    roundedRect: CGRect(x: p.x - 3.5 * unit, y: p.y - 3.5 * unit, width: 7 * unit, height: 7 * unit),
+                    xRadius: 1.5 * unit, yRadius: 1.5 * unit)
+                square.lineWidth = unit
                 NSColor.white.setFill()
                 square.fill()
                 square.stroke()

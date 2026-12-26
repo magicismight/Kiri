@@ -21,7 +21,9 @@ extension Session {
     }
 
     func hitHandle(_ p: CGPoint) -> Int? {
-        art?.rect.handles.enumerated().first(where: { i, q in i != 4 && abs(q.x - p.x) <= 6 && abs(q.y - p.y) <= 6
+        if editor?.isCropping == false { return nil }
+        let radius = 6 * (editor?.canvasUnit ?? 1)
+        return art?.rect.handles.enumerated().first(where: { i, q in i != 4 && abs(q.x - p.x) <= radius && abs(q.y - p.y) <= radius
         })?.offset
     }
 
@@ -34,18 +36,19 @@ extension Session {
 
     func control(at p: CGPoint) -> Control? {
         guard let art, let mark = art.selected, art.rect.insetBy(dx: -2, dy: -2).contains(p) else { return nil }
+        let radius = 8 * (editor?.canvasUnit ?? 1)
         if mark.acceptsConnections {
             let r = mark.outerBounds
-            for side in Side.allCases where side.point(on: r, outset: 4).distance(to: p) <= 8 {
+            for side in Side.allCases where side.point(on: r, outset: 4).distance(to: p) <= radius {
                 return .port(side)
             }
             if mark.tool == .box {
                 let handles = r.insetBy(dx: -4, dy: -4).handles
-                for i in [0, 2, 6, 8] where handles[i].distance(to: p) <= 8 { return .corner(i) }
+                for i in [0, 2, 6, 8] where handles[i].distance(to: p) <= radius { return .corner(i) }
             }
         } else if mark.tool == .arrow {
-            for i in mark.points.indices where mark.points[i].distance(to: p) <= 8 { return .endpoint(i) }
-            if mark.hitsBend(p) { return .bend }
+            for i in mark.points.indices where mark.points[i].distance(to: p) <= radius { return .endpoint(i) }
+            if mark.hitsBend(p, radius: radius) { return .bend }
         }
         return nil
     }
@@ -55,6 +58,19 @@ extension Session {
         pointer = p
         if field != nil {
             commitText()
+            return
+        }
+        if editor?.isCropping == true, let art {
+            let action: Gesture.Action
+            if let i = hitHandle(p) {
+                action = .resize(i)
+            } else if art.rect.contains(p) {
+                action = .pan
+            } else {
+                guard limit.contains(p) else { return }
+                action = .frame
+            }
+            gesture = Gesture(action: action, origin: p, original: art)
             return
         }
         if clicks == 2, tool == .select, let current = art, current.rect.contains(p) {
@@ -93,7 +109,14 @@ extension Session {
             if tool == .select {
                 let hit = current.hit(p)
                 art?.selection = hit?.id
-                if let hit { action = hit.labelRect.contains(p) ? .label : .move } else { action = .pan }
+                if let hit {
+                    action = hit.labelRect.contains(p) ? .label : .move
+                } else if editor != nil {
+                    refresh()
+                    return
+                } else {
+                    action = .pan
+                }
             } else {
                 var mark = Mark(
                     tool: tool, color: color, width: tool == .text ? borderWidth : width,
@@ -113,13 +136,13 @@ extension Session {
                 action = .draw
             }
         } else {
-            guard limit.contains(p) else { return }
+            guard editor == nil, limit.contains(p) else { return }
             art?.selection = nil
             action = .frame
         }
         gesture = Gesture(action: action, origin: p, original: art)
         hover = nil
-        if art != nil { bar.isHidden = true }
+        if art != nil, editor == nil { bar.isHidden = true }
         redraw()
     }
 
@@ -182,9 +205,14 @@ extension Session {
                 draft?.points = [a, constrained]
             }
         }
-        if !panels.isEmpty && panels.allSatisfy({ $0.canvas.showPreview(gesture.action, in: self) }) { return }
+        if let editor, editor.isCropping {
+            editor.updateDimensions()
+        } else if !panels.isEmpty && panels.allSatisfy({ $0.canvas.showPreview(gesture.action, in: self) }) {
+            return
+        }
         if let oldDamage, let newDamage = dragBounds(gesture.action) {
-            let dirty = oldDamage.union(newDamage).insetBy(dx: -12, dy: -12)
+            let padding = max(12, 5 + 7 * (editor?.canvasUnit ?? 1))
+            let dirty = oldDamage.union(newDamage).insetBy(dx: -padding, dy: -padding)
             for panel in panels {
                 let frame = panel.canvas.viewport
                 if frame.intersects(dirty) {
@@ -253,7 +281,7 @@ extension Session {
         } else if let current = art, current.rect.width >= 2, current.rect.height >= 2,
             screens.contains(where: { $0.rect.intersects(current.rect) })
         {
-            if let before, before.rect != current.rect || before.selected != current.selected {
+            if editor?.isCropping != true, let before, before.rect != current.rect || before.selected != current.selected {
                 past.append(before)
                 future.removeAll()
             }

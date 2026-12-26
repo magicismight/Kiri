@@ -55,7 +55,13 @@ import ScreenCaptureKit
             self, selector: #selector(screenChanged), name: NSWorkspace.screensDidSleepNotification, object: nil)
     }
 
-    @objc func screenChanged() { session?.finish() }
+    @objc func screenChanged(_ notification: Notification) {
+        // Only the full-screen picker depends on live screen coordinates.
+        if notification.name == NSApplication.didChangeScreenParametersNotification,
+            session?.editor != nil || session?.preview != nil
+        { return }
+        session?.finish()
+    }
 
     func register(_ proposed: Shortcut) -> Bool {
         if hotkey != nil && proposed == shortcut { return true }
@@ -93,7 +99,7 @@ import ScreenCaptureKit
             preferences?.orderOut(nil)
             permission?.orderOut(nil)
             session = editor
-            editor.show()
+            editor.show(on: screen)
         } catch {
             let alert = NSAlert()
             alert.messageText = "Couldn’t open this image."

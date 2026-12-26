@@ -234,9 +234,9 @@ extension Mark {
         return CGPoint(x: label.midX, y: label.minY)
     }
 
-    func hitsBend(_ p: CGPoint) -> Bool {
+    func hitsBend(_ p: CGPoint, radius: CGFloat = 8) -> Bool {
         guard let handle = bendControl, !labelRect.contains(p) else { return false }
-        if handle.distance(to: p) <= 8 { return true }
+        if handle.distance(to: p) <= radius { return true }
         guard arrowStyle == .elbow else { return false }
         let route = LineRoute(self)
         guard let h = route.handle else { return false }

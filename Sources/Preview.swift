@@ -1,7 +1,7 @@
 import AppKit
 
 extension Session {
-    // Only the canvas gesture opens this panel. Direct copy, save and agent exports stay independent.
+    // Direct copy, save and agent exports stay independent of the interactive preview.
     func previewSelection() {
         guard !finished, preview == nil, !App.shared.busy, let art else { return }
         guard let image = art.render(screens, window: single) else {
@@ -129,8 +129,7 @@ extension Session {
 
     @objc private func edit() {
         guard !writing, attachedSheet == nil, let session else { return }
-        session.closePreview()
-        session.restoreEditor()
+        session.editSnapshot(on: screen)
     }
 
     override func cancelOperation(_ sender: Any?) {

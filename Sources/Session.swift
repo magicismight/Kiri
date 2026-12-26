@@ -8,9 +8,11 @@ import UniformTypeIdentifiers
     let targets: [WindowTarget]
     let sourceURL: URL?
     let viewport: CGRect?
-    var panels: [Overlay] = []
+    var panels: [CanvasPanel] = []
+    var editor: SnapshotEditor? { panels.first as? SnapshotEditor }
     var single: Display?
-    var limit: CGRect { single?.rect.intersection(desktop) ?? desktop }
+    private(set) var windowBounds: CGRect?
+    var limit: CGRect { editor?.sourceBounds ?? single?.rect.intersection(desktop) ?? desktop }
     var pointer = CGPoint.zero
     var hover: CGRect?
     var art: Artwork?
@@ -62,16 +64,20 @@ import UniformTypeIdentifiers
         art = Artwork(rect: frame)
     }
 
-    func show() {
-        for display in screens {
-            let panel = Overlay(display: display, session: self)
-            panels.append(panel)
-            panel.orderFrontRegardless()
+    func show(on screen: NSScreen? = nil) {
+        if sourceURL != nil {
+            NSApp.activate()
+            editSnapshot(on: screen ?? NSScreen.main)
+        } else {
+            for display in screens {
+                let panel = Overlay(display: display, session: self)
+                panels.append(panel)
+                panel.orderFrontRegardless()
+            }
+            updatePointer()
+            NSApp.activate()
+            currentPanel?.makeKeyAndOrderFront(nil)
         }
-        if sourceURL != nil { refresh() }
-        updatePointer()
-        NSApp.activate()
-        currentPanel?.makeKeyAndOrderFront(nil)
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, NSApp.modalWindow == nil, self.panels.contains(where: { $0.isKeyWindow }) else {
                 return event
@@ -80,7 +86,7 @@ import UniformTypeIdentifiers
         }
     }
 
-    var currentPanel: Overlay? { panels.first { $0.canvas.viewport.contains(pointer) } ?? panels.first }
+    var currentPanel: CanvasPanel? { panels.first { $0.canvas.viewport.contains(pointer) } ?? panels.first }
 
     func finish() {
         guard !finished else { return }
@@ -113,12 +119,16 @@ import UniformTypeIdentifiers
 
     func refresh() {
         redraw()
+        if let editor {
+            editor.refresh()
+            return
+        }
         guard let art, gesture == nil, !loading else {
             if art != nil { bar.isHidden = true }
             return
         }
         let panel = panels.max { a, b in
-            func area(_ panel: Overlay) -> CGFloat {
+            @MainActor func area(_ panel: CanvasPanel) -> CGFloat {
                 let r = panel.canvas.viewport.intersection(art.rect)
                 return r.isNull ? 0 : r.width * r.height
             }
@@ -186,9 +196,10 @@ import UniformTypeIdentifiers
         refresh()
     }
 
-    func select(_ rect: CGRect) {
+    func select(_ rect: CGRect, window: Bool = false) {
         commitText()
         single = nil
+        windowBounds = window ? rect : nil
         art = Artwork(rect: rect)
         past.removeAll()
         future.removeAll()
@@ -206,12 +217,12 @@ import UniformTypeIdentifiers
         let rect = target.rect.intersection(desktop)
         // A visible window is already in the frozen frame. Recapturing after activation can lose transient UI.
         guard targets[..<index].contains(where: { $0.rect.intersects(rect) }) else {
-            select(rect)
+            select(rect, window: true)
             return
         }
         let scale = Artwork(rect: rect).scale(on: screens)
         loading = true
-        select(rect)
+        select(rect, window: true)
         Task {
             let image = try? await target.snapshot(scale: scale)
             guard !finished else { return }
@@ -348,6 +359,8 @@ import UniformTypeIdentifiers
                 self.gesture = nil
                 draft = nil
                 refresh()
+            } else if let editor, editor.isCropping {
+                editor.endCrop(apply: false)
             } else if art?.selection != nil || tool != .select {
                 pick(.select)
             } else {
@@ -356,6 +369,13 @@ import UniformTypeIdentifiers
             return true
         }
         guard !loading, gesture == nil else { return true }
+        if let editor, editor.isCropping {
+            if cmd && key == "a" { editor.resetCrop() }
+            else if cmd && (key == "z" || key == "w") { editor.endCrop(apply: false) }
+            else if !cmd && (event.keyCode == 36 || event.keyCode == 76) { editor.endCrop(apply: true) }
+            else if cmd { return false }
+            return true
+        }
         if !cmd, art?.selection != nil {
             let step: CGFloat = shift ? 10 : 1
             switch event.keyCode {
@@ -377,6 +397,11 @@ import UniformTypeIdentifiers
         if cmd {
             switch key {
             case "a":
+                if let editor {
+                    editor.beginCrop()
+                    editor.resetCrop()
+                    return true
+                }
                 updatePointer()
                 select(shift || sourceURL != nil ? desktop : currentPanel?.canvas.viewport ?? desktop)
             case "c": output(save: false)
@@ -399,7 +424,7 @@ import UniformTypeIdentifiers
             case "l": pick(.arrow, withTip: false)
             case "p": pick(.pen)
             case "t": pick(.text)
-            case "\r", "\u{3}": output(save: false)
+            case "\r", "\u{3}": if editor != nil { previewSelection() } else { output(save: false) }
             case "\u{7f}", "\u{f728}": if shift { clear() } else { deleteSelection() }
             default: return false
             }

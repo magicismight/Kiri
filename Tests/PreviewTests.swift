@@ -1,6 +1,20 @@
 import AppKit
 
 extension Smoke {
+    @MainActor static func press(_ identifier: String, in window: NSWindow) {
+        func find(_ v: NSView) -> NSButton? {
+            if let b = v as? NSButton, b.accessibilityIdentifier() == identifier {
+                return b
+            }
+            for child in v.subviews {
+                if let b = find(child) { return b }
+            }
+            return nil
+        }
+        let button = find(window.contentView!)!
+        precondition(button.sendAction(button.action, to: button.target))
+    }
+
     // Use an isolated pasteboard and a fixture. This never copies the user's screen.
     @MainActor static func exercisePreview() async throws {
         let board = NSPasteboard.withUniqueName()
@@ -25,19 +39,6 @@ extension Smoke {
             session.refresh()
             return session
         }
-        func press(_ identifier: String, in window: NSWindow) {
-            func find(_ v: NSView) -> NSButton? {
-                if let b = v as? NSButton, b.accessibilityIdentifier() == "kiri.preview.\(identifier)" {
-                    return b
-                }
-                for child in v.subviews {
-                    if let b = find(child) { return b }
-                }
-                return nil
-            }
-            let button = find(window.contentView!)!
-            precondition(button.sendAction(button.action, to: button.target))
-        }
         let s = try editor()
         let r = s.art!.rect
         let center = CGPoint(x: r.midX, y: r.midY)
@@ -57,14 +58,14 @@ extension Smoke {
         let preview = s.preview!
         precondition(preview.isVisible && s.panels.allSatisfy { !$0.isVisible })
         precondition(board.data(forType: .png) == expected)
-        press("edit", in: preview)
+        press("kiri.preview.edit", in: preview)
         precondition(s.preview == nil && !s.finished && s.panels.allSatisfy { $0.isVisible })
         precondition(s.art?.marks == before.marks && s.art?.rect == before.rect)
         s.undo()
         precondition(s.art?.marks.isEmpty == true)
         s.redo()
         s.down(at: center, clicks: 2)
-        press("cancel", in: s.preview!)
+        press("kiri.preview.cancel", in: s.preview!)
         precondition(s.finished && s.preview == nil && board.data(forType: .png) == expected)
 
         let next = try editor()
@@ -83,6 +84,14 @@ extension Smoke {
         last.down(at: center, clicks: 2)
         last.preview!.close()
         precondition(last.finished && last.preview == nil && board.data(forType: .png) == result)
+        let file = try Session(file: source, viewport: viewport)
+        file.clipboard = board
+        let changeCount = board.changeCount
+        file.show(on: NSScreen.main)
+        precondition(file.panels.count == 1 && file.editor?.isVisible == true)
+        precondition(file.editor?.sourceBounds == file.art?.rect && board.changeCount == changeCount)
+        file.finish()
+        try exerciseSnapshotEditor(board: board)
         print("Passed double-click export, edit, undo, cancel, save, close and clipboard isolation")
     }
 }

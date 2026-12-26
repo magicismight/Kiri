@@ -16,7 +16,7 @@ for app in instances {
     if windows.contains(where: { window in
         guard window[kCGWindowOwnerPID as String] as? Int32 == app.processIdentifier else { return false }
         return window[kCGWindowLayer as String] as? Int == NSWindow.Level.statusBar.rawValue + 1
-            || window[kCGWindowName as String] as? String == "Preview"
+            || ["Preview", "Edit Screenshot", "Crop Screenshot"].contains(window[kCGWindowName as String] as? String ?? "")
     }) {
         print("Finish the current capture before updating Kiri.")
         exit(1)

@@ -113,14 +113,14 @@ extension Session {
         ("Blue", .systemBlue), ("Purple", .systemPurple), ("White", .white), ("Black", .black),
     ]
 
-    init(_ session: Session) {
+    init(_ session: Session, includesExport: Bool = true) {
         self.session = session
         super.init(frame: .zero)
         wantsLayer = true
         clipsToBounds = false
         setAccessibilityRole(.toolbar)
         setAccessibilityLabel("Annotations")
-        buildControls()
+        buildControls(includesExport: includesExport)
         refreshAppearance()
     }
 
@@ -152,20 +152,22 @@ extension Session {
         }
     }
 
-    private func buildControls() {
+    private func buildControls(includesExport: Bool) {
         typealias Item = (Action, String, String)
         let tools: [Item] = Tool.allCases.map { (.tool($0), $0.rawValue, $0.hint) }
-        let sections: [[Item]] = [
+        var sections: [[Item]] = [
             tools + [(.color, "circle.fill", "Color"), (.format, "slider.horizontal.3", "Style")],
             [
                 (.undo, "arrow.uturn.backward", "Undo · ⌘Z"), (.redo, "arrow.uturn.forward", "Redo · ⇧⌘Z"),
                 (.clear, "eraser", "Clear All Annotations · ⇧Delete"),
             ],
-            [
+        ]
+        if includesExport {
+            sections.append([
                 (.cancel, "xmark", "Cancel Capture · ⌘W"), (.save, "square.and.arrow.down", "Save PNG · ⌘S"),
                 (.copy, "doc.on.doc", "Copy · ⌘C or Return"),
-            ],
-        ]
+            ])
+        }
         let strip = NSView()
         var x: CGFloat = 0
         for section in sections {
