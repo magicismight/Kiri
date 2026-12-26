@@ -9,7 +9,7 @@ guard
     let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
         as? [[String: Any]]
 else {
-    print("无法确认 Kiri 的窗口状态。")
+    print("Could not check for an active capture.")
     exit(1)
 }
 for app in instances {
@@ -17,7 +17,7 @@ for app in instances {
         ($0[kCGWindowOwnerPID as String] as? Int32) == app.processIdentifier
             && ($0[kCGWindowLayer as String] as? Int) == NSWindow.Level.statusBar.rawValue + 1
     }) {
-        print("请先完成当前截图，再更新 Kiri。")
+        print("Finish the current capture before updating Kiri.")
         exit(1)
     }
 }
@@ -28,7 +28,7 @@ for app in instances {
         RunLoop.current.run(until: Date().addingTimeInterval(0.1))
     }
     if !app.isTerminated {
-        print("Kiri 仍在运行，未替换应用。")
+        print("Kiri is still running. The installation is unchanged.")
         exit(1)
     }
 }

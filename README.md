@@ -1,64 +1,7 @@
 # Kiri
 
-轻量的 macOS 原生截图工具。按 **⌃⌘A** 截图，打开 Kiri 可更改快捷键。无 Dock 和菜单栏图标。
+**Screenshots and annotations for people and AI agents on macOS.**
 
-## 安装
+Press **⌃⌘A** to capture and mark up a screenshot in the native editor. Agents can use `kiri` to capture a window or region, inspect the PNG, and annotate the same image. Both use the same annotation renderer.
 
-Apple Silicon、macOS 26 和 Xcode 26。
-
-```sh
-./install.sh
-```
-
-安装到 `~/Applications/Kiri.app`。当前用户登录时由 LaunchAgent 启动，异常退出后自动重启。首次打开系统设置，把浮窗中的 Kiri 拖入「屏幕与系统音频录制」并打开开关。也可以点列表下方的 ＋ 添加应用。
-
-快捷键冲突时，点按当前组合录入新键，或在原应用中解除绑定后点「重试」。Shottr 的入口在 Settings → Hotkeys → Area。
-
-## 使用
-
-| 操作 | 方式 |
-| --- | --- |
-| 框选、跨屏框选 | 拖动鼠标 |
-| 窗口 | 单击或按空格 |
-| 当前屏幕、全部屏幕 | ⌘A、⇧⌘A |
-| 移动选区、裁切 | V 拖动空白处，或拖动四角和边缘的控制点 |
-| 矩形、线段、箭头、手绘、文字 | R、L、A、P、T |
-| 选中、移动、编辑文字 | 单击、拖动或方向键、双击文字 |
-| 删除选中项、清空标注 | Delete、⇧Delete |
-| 撤销、重做 | ⌘Z、⇧⌘Z |
-| 复制、保存 PNG | 回车或 ⌘C、⌘S |
-| 取消选择或退出截图、设置、退出应用 | Esc、⌘,、⌘Q |
-
-画完或按回车确认文字后自动选中新标注。选中文字，点工具条的「边框」→「添加边框」，也可以直接选边框颜色。再次打开该菜单可调粗细或移除边框。
-
-### 线段和箭头
-
-- 拖动文字或矩形四边的圆点拉出箭头，靠近另一个圆点可吸附。拖端点可重新连接，移动整条线会解除连接。
-- 选中线条，在「线型和箭头」菜单切换直线、折线、曲线或增减箭头。画直线或调整端点时按住 Shift 可对齐到 45° 的倍数。
-- 拖菱形调整折线或曲线，也可以直接拖动折线中段。
-- 双击线条添加或修改文字，回车确认，Esc 取消。拖动文字可沿线移动，清空文字再按回车可保留原线。
-- 线条文字默认无背景。选中带文字的线条，点「背景」选颜色或恢复「无背景」。
-
-无遮挡的窗口直接使用按下快捷键时冻结的画面。窗口被遮挡时尝试单独截取该窗口，失败时使用冻结的可见区域。跨屏导出采用所选屏幕中最高的缩放倍率。
-
-Kiri 只在触发截图时调用 ScreenCaptureKit。无录屏流、网络请求或截图历史。普通应用窗口按系统返回的画面截图，受保护视频可能留黑。
-
-## 开发
-
-```sh
-./build.sh  # .build/Kiri.app
-./test.sh   # 使用合成图像检查裁切、缩放、坐标、标注和历史记录
-./test.sh --permission  # 模拟授权状态变化，不请求实际录屏权限
-```
-
-首次构建会在当前用户的登录钥匙串中创建供本机开发使用的 `Kiri Local Development (io.github.magicismight.Kiri)` 代码签名身份。后续构建复用该身份，无需调整系统信任设置。也可以在首次构建前用环境变量 `KIRI_SIGN_IDENTITY` 指定现有签名身份。
-
-从 1.0 或 1.1 升级时，旧的临时签名可能导致系统开关已开但截图仍未获准。在「屏幕与系统音频录制」列表中选中旧 Kiri，点减号移除，再拖入已安装的新版并开启，按系统提示重新打开。快捷键设置会保留。
-
-## 停用
-
-```sh
-launchctl bootout "gui/$(id -u)/io.github.magicismight.Kiri"
-```
-
-移除 `~/Library/LaunchAgents/io.github.magicismight.Kiri.plist` 和 `~/Applications/Kiri.app` 即可卸载。
+[Install with an agent](.agents/skills/install-kiri/SKILL.md) · [Capture and annotate](.agents/skills/kiri-screenshot/SKILL.md) · [Interactive demo](site/index.html)

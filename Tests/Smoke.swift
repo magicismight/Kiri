@@ -3,6 +3,20 @@ import AppKit
 @main struct Smoke {
     @MainActor static func main() throws {
         _ = NSApplication.shared
+        if CommandLine.arguments.contains("--agent") {
+            NSApp.setActivationPolicy(.accessory)
+            Task { @MainActor in
+                do {
+                    try await exerciseAgent()
+                    exit(0)
+                } catch {
+                    print("Agent test failed", error)
+                    exit(1)
+                }
+            }
+            NSApp.run()
+            return
+        }
         if CommandLine.arguments.contains("--permission") {
             NSApp.setActivationPolicy(.accessory)
             Task { @MainActor in
@@ -76,7 +90,7 @@ import AppKit
         // A transparent label should expose the screenshot even where its line passes.
         let segment = Mark(
             tool: .arrow, color: .blue, width: 4, fontSize: 18,
-            points: [CGPoint(x: -280, y: 150), CGPoint(x: -120, y: 150)], text: "文字")
+            points: [CGPoint(x: -280, y: 150), CGPoint(x: -120, y: 150)], text: "Label")
         s.put(segment)
         let label = s.art!.selected!
         let x = Int((label.labelRect.minX + 3 - selection.minX) * 2)
@@ -126,7 +140,7 @@ import AppKit
         let buttons = panel.contentView!.subviews.compactMap { $0 as? NSButton }
         panel.dismissIfGranted()
         precondition(panel.isVisible && checks == 1)
-        buttons.first(where: { $0.title == "试截" })!.performClick(nil)
+        buttons.first(where: { $0.title == "Test Capture" })!.performClick(nil)
         precondition(trials == 1)
         allowed = true
         for _ in 0..<30 where panel.isVisible {
@@ -204,7 +218,7 @@ import AppKit
         s.undo()
         precondition(s.art!.selected == arrow)
         s.down(at: mid, clicks: 2)
-        enter("连接")
+        enter("Link")
         let connected = s.art!.selected!
         precondition(connected.start == arrow.start && connected.end == arrow.end)
         precondition(!connected.labelRect.contains(connected.bendControl!))
@@ -231,7 +245,7 @@ import AppKit
         precondition(s.art!.marks.last!.points[0].y == arrow.points[0].y + 20)
         s.undo()
         s.down(at: center, clicks: 2)
-        enter("修改文字")
+        enter("Edited text")
         precondition(s.art!.marks.count == 3 && s.art!.selected!.id == label.id)
         precondition(s.art!.marks.last!.points[0] == Side.right.point(on: s.art!.selected!.outerBounds))
         s.deleteSelection()
@@ -267,7 +281,7 @@ import AppKit
         let plain = s.art!.selected!
         precondition(!plain.showsTip && s.tool == .select)
         func hasBackgroundButton() -> Bool {
-            s.bar.contentView!.subviews.contains { ($0 as? NSButton)?.title == "背景" }
+            s.bar.contentView!.subviews.contains { ($0 as? NSButton)?.title == "Background" }
         }
         precondition(!hasBackgroundButton())
         let at = LineRoute(plain).point(at: 0.3)
@@ -275,10 +289,10 @@ import AppKit
         drag(at, at)
         s.down(at: at, clicks: 2)
         precondition(s.typing?.id == plain.id && s.field?.alignment == .center)
-        enter("说明")
+        enter("Note")
         let labeled = s.art!.selected!
         precondition(labeled.labelBackground == nil && hasBackgroundButton())
-        precondition(labeled.id == plain.id && labeled.text == "说明" && s.art!.marks.count == 1)
+        precondition(labeled.id == plain.id && labeled.text == "Note" && s.art!.marks.count == 1)
         precondition(labeled.labelRect.contains(at) && abs(labeled.labelFraction - 0.3) < 0.001)
         precondition(s.art!.hit(labeled.labelRect.origin)?.id == plain.id)
         s.undo()
@@ -288,7 +302,7 @@ import AppKit
         s.apply(.tip(true))
         s.apply(.fontSize(18))
         let withTip = s.art!.selected!
-        precondition(withTip.showsTip && withTip.text == "说明" && withTip.fontSize == 18)
+        precondition(withTip.showsTip && withTip.text == "Note" && withTip.fontSize == 18)
         drag(at, LineRoute(withTip).point(at: 0.7))
         let movedText = s.art!.selected!
         precondition(abs(movedText.labelFraction - 0.7) < 0.001 && movedText.points == plain.points)
@@ -316,7 +330,7 @@ import AppKit
         drag(control, adjusted)
         let curved = s.art!.selected!
         precondition(curved.bendControl!.distance(to: adjusted) < 0.01 && curved.points == extended.points)
-        precondition(curved.contains(adjusted) && curved.text == "说明")
+        precondition(curved.contains(adjusted) && curved.text == "Note")
         s.undo()
         precondition(s.art!.selected == curve)
         s.redo()
@@ -325,11 +339,11 @@ import AppKit
         press("\u{1b}", 53)
         precondition(s.field == nil && s.art!.selected == curved)
         s.down(at: textPoint, clicks: 2)
-        enter("新文字")
-        precondition(s.art!.selected!.text == "新文字" && s.art!.marks.count == 1)
+        enter("New label")
+        precondition(s.art!.selected!.text == "New label" && s.art!.marks.count == 1)
         s.apply(.labelBackground(.black))
         s.down(at: textPoint, clicks: 2)
-        enter("更新")
+        enter("Updated")
         precondition(s.art!.selected!.labelBackground == .black)
         let withLabel = s.art!.render(s.screens, window: nil)!
         s.down(at: textPoint, clicks: 2)
@@ -339,7 +353,7 @@ import AppKit
         let withoutLabel = s.art!.render(s.screens, window: nil)!
         precondition(withLabel.dataProvider!.data! as Data != withoutLabel.dataProvider!.data! as Data)
         s.undo()
-        precondition(s.art!.selected!.text == "更新" && s.art!.selected!.labelBackground == .black)
+        precondition(s.art!.selected!.text == "Updated" && s.art!.selected!.labelBackground == .black)
         press("a", 0)
         precondition(s.showsTip)
         s.select(frame)
@@ -357,7 +371,7 @@ import AppKit
         let vertical = s.art!.selected!
         precondition(vertical.points[1].x == start.x)
         s.down(at: LineRoute(vertical).point(at: 0.5), clicks: 2)
-        enter("短线")
+        enter("Short")
         let short = s.art!.selected!
         precondition(!short.points.contains(where: short.labelRect.contains))
         var edge = short

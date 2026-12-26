@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiri — Screenshots for people and AI agents</title>
+<meta name="description" content="Capture and annotate the same screenshot with a native macOS editor or a local CLI for AI agents.">
+<meta name="keywords" content="Kiri, macOS screenshots, annotations, agent-friendly UI, computer use, AI agents, agent skills, screenshot CLI, human-agent interaction">
+<meta property="og:title" content="Kiri — Point to the same thing.">
+<meta property="og:description" content="One screenshot for people and AI agents. Draw by hand or use the Kiri CLI.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" type="image/png" href="./icon.png">
+<style>
+:root {
+  --cobalt: #0a34d2; --orange: #ff6b35; --ink: #0b1026; --soft: #4b5270;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --gutter: clamp(20px, 4vw, 48px); --air: clamp(62px, 8vw, 112px);
+}
+* { box-sizing: border-box; margin: 0; }
+html { color-scheme: light; -webkit-text-size-adjust: 100%; }
+body { background: #fff; color: var(--ink); font: 400 1.0625rem/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+p { text-wrap: pretty; }
+h1, h2 { font-weight: 600; text-wrap: balance; }
+::selection { background: var(--cobalt); color: #fff; }
+:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 4px; }
+.page { max-width: calc(640px + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter) clamp(56px, 8vw, 112px); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+header { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+.brand { display: flex; align-items: center; gap: 12px; font-size: 1.375rem; font-weight: 600; letter-spacing: -.02em; }
+.brand img { display: block; }
+header a { padding: 10px 0; color: var(--cobalt); font-weight: 600; text-underline-offset: .3em; text-decoration-thickness: 2px; }
+
+.hero { display: grid; column-gap: clamp(10px, 4vw, 40px);
+  grid-template: "title title" "lede lede" "stage stage" "note note" "hand run" "you agent" / minmax(0, 1fr) minmax(0, 1fr); }
+h1 { grid-area: title; margin: clamp(12px, 3vw, 28px) 0 22px -.045em; font-size: clamp(3rem, 16vw, 6.25rem); line-height: .94; letter-spacing: -.042em; }
+.lede { grid-area: lede; margin-bottom: 32px; font-size: clamp(1.125rem, 1.45vw, 1.3125rem); line-height: 1.42; letter-spacing: -.01em; }
+
+/* Crop corners, shared by the picture and the install prompt */
+.crop { position: relative; }
+.crop::before {
+  content: ""; position: absolute; inset: var(--in); pointer-events: none;
+  border: var(--w) solid var(--c); border-radius: var(--r); transition: inset .3s cubic-bezier(.2, .8, .2, 1);
+  --g: linear-gradient(#000 0 0);
+  -webkit-mask: var(--g) 0 0, var(--g) 100% 0, var(--g) 0 100%, var(--g) 100% 100%;
+  mask: var(--g) 0 0, var(--g) 100% 0, var(--g) 0 100%, var(--g) 100% 100%;
+  -webkit-mask-size: var(--l) var(--l); mask-size: var(--l) var(--l); -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+}
+
+figure { display: contents; }
+.stage {
+  --c: #fff; --w: 1.4cqw; --in: 7.4cqw; --r: 10.6cqw; --l: 17cqw;
+  grid-area: stage; justify-self: center; width: min(100%, max(340px, 100svh - 100px)); aspect-ratio: 1; container-type: inline-size;
+  overflow: hidden; border-radius: 18%; background: var(--cobalt); cursor: crosshair;
+  touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none;
+}
+.stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#moons { fill: #fff; }
+#moons.intro g { animation: wake .5s calc(var(--i) * 20ms) both; }
+#mark { fill: var(--orange); stroke: var(--orange); stroke-linecap: round; stroke-linejoin: round; }
+#halo { fill: var(--cobalt); stroke: var(--cobalt); stroke-width: calc(var(--pen) * 2.2); }
+#shaft { stroke-width: var(--pen); }
+#head { fill:none; stroke-width:var(--pen); }
+#label { font-family: var(--sans); font-weight: 700; letter-spacing: -.02em; stroke: var(--cobalt); stroke-width: .3em; paint-order: stroke; }
+#cursor { fill: var(--ink); stroke: #fff; stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }
+.star { fill: var(--orange); }
+#cursor, #spark { opacity: 0; transition: opacity .2s; }
+[data-by=hand] .busy #cursor, [data-by=agent] .busy #spark { opacity: 1; }
+.grip { position: absolute; top: -22px; left: -22px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: move; touch-action: none; opacity: 0; transition: opacity .15s; }
+.grip::after { content: ""; position: absolute; inset: 15px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px var(--cobalt); }
+.stage:hover .grip, .grip:focus-visible { opacity: 1; }
+.grip:focus-visible { outline-color: #fff; outline-offset: -5px; }
+@media (hover: none) { .grip { opacity: 1; } }
+.stage.busy .grip { opacity: 0; }
+figcaption { grid-area: note; padding: 14px 0 22px; color: var(--soft); font-size: .9375rem; text-align: center; }
+
+.btn { width: 100%; min-height: 48px; padding: 0 22px; border: 2px solid var(--cobalt); border-radius: 12px; background: #fff; color: var(--cobalt); font: 600 1rem/1 var(--sans); letter-spacing: -.01em; cursor: pointer; }
+.btn[aria-pressed=true], .btn.solid { background: var(--cobalt); color: #fff; }
+.btn:hover { box-shadow: 0 0 0 3px #0a34d226; }
+#hand { grid-area: hand; }
+#run { grid-area: run; }
+
+.you { grid-area: you; }
+.agent { grid-area: agent; }
+.you, .agent { padding-top: 32px; }
+.hero h2 { font-size: 1.75rem; line-height: 1.1; letter-spacing: -.03em; }
+.hero h2 svg { margin-right: 10px; vertical-align: -2px; }
+.you p, .agent p { margin-top: 10px; color: var(--soft); }
+.you .keys { display: flex; gap: 8px; margin-top: 22px; }
+kbd { display: grid; place-items: center; width: 56px; height: 56px; border: 2px solid var(--ink); border-radius: 14px; color: var(--ink); font: 500 1.5rem/1 var(--sans); }
+.cmd { margin-top: 13px; font: 500 1rem/1.5 var(--mono); }
+.cmd input { height: 1.5em; padding: 0; border: 0; border-bottom: 2px solid var(--orange); border-radius: 0; background: none; color: var(--cobalt); font: inherit; line-height: 1.5; text-align: center; -moz-appearance: textfield; appearance: textfield; width: 3.1ch; }
+.cmd input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+@media (pointer: fine) { .cmd { font-size: .875rem; } }
+[data-by=hand]:has(.busy) kbd { animation: press .6s; }
+[data-by=agent]:has(.busy) .cmd { animation: fire .6s; }
+
+.sample {display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px}
+.sample a, .sample button {color:var(--cobalt);font:550 .9rem/1.5 var(--sans);text-decoration:underline;text-underline-offset:.24em;cursor:pointer;background:none;border:0;padding:4px 0}
+.about { max-width: 23em; margin-top: var(--air); font-size: clamp(1.5rem, 3vw, 2.5rem); font-weight: 500; line-height: 1.24; letter-spacing: -.024em; }
+.install { display: grid; gap: 32px clamp(40px, 4.6vw, 64px); margin-top: var(--air); scroll-margin-top: 40px; }
+.install h2 { font-size: clamp(2.25rem, 4.4vw, 3.5rem); line-height: 1; letter-spacing: -.04em; }
+.prompt { --c: var(--cobalt); --w: 5px; --in: 0px; --r: 20px; --l: 40px; padding: clamp(28px, 4vw, 48px); font-size: clamp(1.10rem, 2.1vw, 1.56rem); font-weight: 500; line-height: 1.4; letter-spacing: -.015em; }
+.prompt.taken { --in: 10px; }
+.prompt p { -webkit-user-select: all; user-select: all; overflow-wrap: anywhere; }
+.prompt span { color: var(--cobalt); }
+.send { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; margin-top: 28px; }
+.send .btn { width: auto; min-width: 9.5em; }
+.send p, .needs { color: var(--soft); }
+.needs { margin-top: 18px; font-size: .9375rem; }
+
+@keyframes wake { from { opacity: 0; } }
+@keyframes press { 30% { background: var(--ink); color: #fff; } }
+@keyframes fire { 30% { color: var(--cobalt); } }
+
+@media (max-width: 699px) {
+  .you, .agent { grid-column: 1 / -1; grid-row: 6; }
+  [data-by=hand] .agent, [data-by=agent] .you { display: none; }
+}
+@media (min-width: 1100px) {
+  .page { max-width: calc(1240px + 2 * var(--gutter)); }
+  .hero { column-gap: clamp(32px, 3.8vw, 58px);
+    grid-template: "title title lede" auto "you stage agent" 1fr "hand stage run" auto ". note ." auto
+      / minmax(250px, 1fr) minmax(0, clamp(430px, 100svh - 365px, 640px)) minmax(250px, 1fr); }
+  h1 { margin-top: 8px; margin-bottom: 44px; font-size: clamp(4.75rem, min(7.4vw, 12svh), 6.75rem); }
+  h1, .lede { align-self: end; align-self: last baseline; }
+  .stage { width: 100%; align-self: start; }
+  .you, .agent { padding-top: 0; }
+  .hero > .btn { width: auto; justify-self: start; align-self: end; margin-top: 20px; }
+  .install { grid-template-columns: minmax(250px, 1fr) minmax(0, 2.2fr); }
+}
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; }
+  #cursor, #spark { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <p class="brand"><img src="./icon.png" alt="" width="44" height="44">Kiri</p>
+    <a href="#install">Get Kiri</a>
+  </header>
+  <main>
+    <div class="hero" id="hero" data-by="hand">
+      <h1>Point to the<br>same thing.</h1>
+      <p class="lede">Kiri is a Mac screenshot tool for people and AI agents. Draw by hand or use a command on the same image.</p>
+      <figure>
+        <div class="stage crop" id="stage">
+          <svg role="img" aria-label="Thirty moon phases in a ring, each one lit on the side facing the center. One is lit on the outer side, and an orange arrow labeled This one points to it.">
+            <defs>
+              <path id="pointer" d="M0 0V17L4 13.3 6.6 19.4 9.4 18.2 6.8 12.2H12.3Z"/>
+              <path id="star" d="M0-14C1.6-4.8 4.8-1.6 14 0 4.8 1.6 1.6 4.8 0 14-1.6 4.8-4.8 1.6-14 0-4.8-1.6-1.6-4.8 0-14Z"/>
+            </defs>
+            <g id="moons"></g>
+            <g id="mark"><path id="halo"/><path id="shaft"/><path id="head"/><rect id="gap-box" fill="var(--cobalt)" stroke="none"/><text id="label">This one</text></g>
+            <use id="cursor" href="#pointer"/><use id="spark" class="star" href="#star"/>
+          </svg>
+          <button class="grip" type="button" data-end="a" aria-label="Arrow start. The arrow keys move it."></button>
+          <button class="grip" type="button" data-end="b" aria-label="Arrow tip. The arrow keys move it."></button>
+        </div>
+        <figcaption>One of these moons faces the wrong way.</figcaption>
+      </figure>
+      <button class="btn" id="hand" type="button" aria-pressed="true">Draw by hand</button>
+      <button class="btn" id="run" type="submit" form="cli" aria-pressed="false">Play command</button>
+      <section class="you">
+        <h2><svg width="15" height="22" viewBox="-1 -1 15 22" aria-hidden="true"><use href="#pointer"/></svg>You</h2>
+        <p>Capture an area or a window with the shortcut below. Try dragging the arrow in this demo.</p>
+        <p class="keys" aria-hidden="true"><kbd>⌃</kbd><kbd>⌘</kbd><kbd>A</kbd></p>
+      </section>
+      <section class="agent">
+        <h2><svg width="22" height="22" viewBox="-14 -14 28 28" aria-hidden="true"><use class="star" href="#star"/></svg>Your agent</h2>
+        <p>Edit a coordinate to move the arrow. The CLI saves a new PNG and returns its path as JSON.</p>
+        <form id="cli" novalidate autocomplete="off"><pre class="cmd">kiri annotate frame.png \
+  --marks '[{
+    "type":"arrow",
+    "from":[<input type="number" inputmode="numeric" value="338" aria-label="Arrow start x">,<input type="number" inputmode="numeric" value="326" aria-label="Arrow start y">],
+    "to":[<input type="number" inputmode="numeric" value="525" aria-label="Arrow tip x">,<input type="number" inputmode="numeric" value="386" aria-label="Arrow tip y">],
+    "text":"<span id="words">This one</span>",
+    "color":"#FF6B35",
+    "width":7,"size":28
+  }]'</pre></form>
+        <div class="sample"><a href="./frame.png" download>frame.png ↓</a><button type="button" id="copy-cli">Copy command</button></div>
+      </section>
+      <p class="sr" id="said" role="status"></p>
+    </div>
+
+    <p class="about">Capture once. Your agent can mark up the exact frame you saw, even after the screen changes.</p>
+
+    <section class="install" id="install" aria-labelledby="ask">
+      <h2 id="ask">Install with your agent.</h2>
+      <div>
+        <div class="prompt crop" id="card"><p id="prompt">Install Kiri on my Mac from <span>https://<wbr>github.com/<wbr>magicismight/<wbr>Kiri</span> using <span>.agents/<wbr>skills/<wbr>install-kiri/<wbr>SKILL.md</span> and verify both skills.</p></div>
+        <div class="send"><button class="btn solid" id="copy" type="button">Copy install prompt</button><p id="told" role="status">Paste into your coding agent.</p></div>
+        <p class="needs">Apple silicon · macOS 26+ · Repository access required</p>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const hero = $('hero'), stage = $('stage'), mark = $('mark'), label = $('label'), cursor = $('cursor'), spark = $('spark'), card = $('card');
+const nums = [...$('cli').querySelectorAll('input')], grips = [...stage.querySelectorAll('.grip')];
+const calm = matchMedia('(prefers-reduced-motion: reduce)'), roomy = matchMedia('(min-width: 700px)');
+const LABEL = 'This one', MOONS = 30, ODD = 24, TURN = Math.PI * 2;
+
+// The arrow runs from a to b in frame pixels, so the command always matches the picture.
+let size = 0, font = 20, pen = 5, labelWidth = 0, a = [0, 0], b = [0, 0];
+let reach = 1, head = 1, typed = LABEL, by = 'hand', job = 0, drag = null, reset = 0;
+
+const clamp = v => Math.round(Math.min(size, Math.max(0, v)));
+const mix = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t);
+const gap = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+const ease = t => t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+const put = (el, [x, y], scale, turn = 0) => el.setAttribute('transform', `translate(${x} ${y}) rotate(${turn}) scale(${scale})`);
+
+function layout() {
+  if (!stage.clientWidth) return;
+  if (size) { paint(); return; }
+  $('moons').classList.toggle('intro', !size);
+  size = 640;
+  stage.querySelector('svg').setAttribute('viewBox', '0 0 640 640');
+  nums.forEach(el => {el.min = 0; el.max = size;});
+  const mid = size / 2, ring = size * .385, r = size * .031;
+  const spot = (i, d) => [mid - d * Math.sin(i / MOONS * TURN), mid + d * Math.cos(i / MOONS * TURN)];
+  // New moon at the bottom, full moon at the top, every lit side facing in except the odd one.
+  $('moons').innerHTML = Array.from({ length: MOONS }, (_, i) => {
+    const [x, y] = spot(i, ring), phase = i === ODD ? 1 - i / MOONS : i / MOONS;
+    const right = phase < .5, fat = phase > .25 && phase < .75, rx = r * Math.abs(Math.cos(phase * TURN));
+    return `<g style="--i:${i}"><circle cx="${x}" cy="${y}" r="${r}" opacity=".16"/>` +
+      `<path d="M${x} ${y - r}A${r} ${r} 0 0 ${+right} ${x} ${y + r}A${rx} ${r} 0 0 ${+(right === fat)} ${x} ${y - r}Z"/></g>`;
+  }).join('');
+  a = spot(ODD, -size * .145).map(Math.round);
+  b = spot(ODD, ring - r - size * .018).map(Math.round);
+  font = 28;
+  pen = 7;
+  mark.style.setProperty('--pen', pen + 'px');
+  label.style.fontSize = font + 'px';
+  label.textContent = LABEL;
+  labelWidth = label.getComputedTextLength();
+  settle();
+}
+
+function paint(editing) {
+  const tip = mix(a, b, reach), run = gap(a, b) || 1, ux = (b[0] - a[0]) / run, uy = (b[1] - a[1]) / run;
+  const h = Math.min(pen * 4.5, run * reach * .6) * head;
+  const back = (d, side = 0) => `${tip[0] - ux * d - uy * side} ${tip[1] - uy * d + ux * side}`;
+  const shaft = `M${a}L${back(0)}`, barb = `M${back(0)}L${back(h * .878, h * .479)}M${back(0)}L${back(h * .878, -h * .479)}`;
+  $('shaft').setAttribute('d', shaft);
+  $('head').setAttribute('d', barb);
+  $('halo').setAttribute('d', shaft + barb);
+  mark.style.opacity = +(reach > 0);
+
+  // Keep the shared line label centered and clear of very short arrows.
+  const hw = labelWidth / 2 + font * .3, hh = font * .75;
+  const inside = (v, half) => Math.min(size * .97 - half, Math.max(size * .03 + half, v));
+  let x = inside((a[0] + b[0])/2, hw);
+  let y = inside((a[1] + b[1])/2, hh);
+  if (run < 2 * (hw + 12)) y = inside(Math.min(a[1], b[1]) - hh - 10, hh);
+  const gapBox = $('gap-box');
+  gapBox.setAttribute('x', x - hw);
+  gapBox.setAttribute('y', y - hh);
+  gapBox.setAttribute('width', typed ? 2 * hw : 0);
+  gapBox.setAttribute('height', 2 * hh);
+  label.setAttribute('x', x - labelWidth / 2);
+  label.setAttribute('y', y + font * .35);
+  label.textContent = typed;
+
+  [...a, ...(by === 'hand' ? tip : b)].forEach((v, i) => {
+    if (nums[i] !== editing) nums[i].value = Math.round(v);
+    nums[i].style.width = Math.max(1, nums[i].value.length) + .1 + 'ch';
+  });
+  $('words').textContent = by === 'hand' ? typed : LABEL;
+  [a, b].forEach((p, i) => { grips[i].style.transform = `translate(${p[0] * stage.clientWidth/size}px, ${p[1] * stage.clientWidth/size}px)`; });
+}
+
+function credit(who) {
+  by = hero.dataset.by = who;
+  $('hand').setAttribute('aria-pressed', who === 'hand');
+  $('run').setAttribute('aria-pressed', who === 'agent');
+}
+function settle(editing) { job++; reach = head = 1; typed = LABEL; stage.classList.remove('busy'); paint(editing); }
+function begin(who) { job++; credit(who); reach = 0; head = +(who === 'hand'); typed = ''; stage.classList.add('busy'); paint(); }
+function say(how) { $('said').textContent = `Arrow drawn by ${how} from ${a.join(' ')} to ${b.join(' ')}.`; }
+
+const tween = (ms, draw = () => {}) => new Promise(done => {
+  const mine = job;
+  let first;
+  if (calm.matches) { draw(1); done(); return; }
+  requestAnimationFrame(function step(now) {
+    if (mine !== job) return;
+    first ??= now;
+    const t = Math.min(1, (now - first) / ms);
+    draw(t);
+    t < 1 ? requestAnimationFrame(step) : done();
+  });
+});
+
+async function byHand(asked) {
+  begin('hand');
+  const rest = [a[0] + size * .12, a[1] + size * .24];
+  await tween(500, t => put(cursor, mix(rest, a, ease(t)), 1.35));
+  await tween(900, t => { reach = ease(t); paint(); put(cursor, mix(a, b, reach), 1.35); });
+  for (let i = 1; i <= LABEL.length; i++) { typed = LABEL.slice(0, i); paint(); await tween(55); }
+  await tween(400);
+  settle();
+  if (asked) say('hand');
+}
+async function byCommand() {
+  begin('agent');
+  const s = size / 460;
+  put(spark, a, s);
+  await tween(250);
+  await tween(450, t => { reach = 1 - (1 - t) ** 3; paint(); put(spark, mix(a, b, reach), s, t * 90); });
+  typed = LABEL;
+  await tween(280, t => { head = t; paint(); put(spark, b, s * (1 - t), 90); });
+  settle();
+  say('command');
+}
+
+const where = e => { const r = stage.getBoundingClientRect(); return [clamp((e.clientX - r.left)*size/r.width), clamp((e.clientY - r.top)*size/r.height)]; };
+const move = (end, p) => { if (!gap(p, end === 'a' ? b : a)) return; if (end === 'a') a = p; else b = p; if (roomy.matches) credit('hand'); paint(); };
+
+stage.addEventListener('pointerdown', e => {
+  if (e.button) return;
+  const p = where(e), end = e.target.dataset.end, from = end === 'a' ? a : b;
+  settle();
+  drag = { p, end, shift: end ? [from[0] - p[0], from[1] - p[1]] : [0, 0] };
+  stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const p = where(e);
+  if (!drag.live) {
+    // A touch outside the handles stays free to scroll the page.
+    if (gap(drag.p, p) < 5 || (!drag.end && e.pointerType === 'touch')) return;
+    drag.live = true;
+    if (!drag.end) { a = drag.p; drag.end = 'b'; }
+  }
+  move(drag.end, p.map((v, i) => clamp(v + drag.shift[i])));
+});
+stage.addEventListener('pointerup', e => {
+  if (drag && !drag.live && !drag.end && gap(drag.p, where(e)) < 10) move('b', where(e));
+  drag = null;
+});
+stage.addEventListener('pointercancel', () => { drag = null; });
+stage.addEventListener('keydown', e => {
+  const end = e.target.dataset.end, step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!end || !step) return;
+  e.preventDefault();
+  settle();
+  move(end, (end === 'a' ? a : b).map((v, i) => clamp(v + step[i] * (e.shiftKey ? 10 : 1))));
+});
+
+nums.forEach(el => {
+  el.addEventListener('input', () => {
+    const v = nums.map(n => n.valueAsNumber);
+    if (v.some(Number.isNaN) || (v[0] === v[2] && v[1] === v[3])) return;
+    credit('agent');
+    a = [clamp(v[0]), clamp(v[1])];
+    b = [clamp(v[2]), clamp(v[3])];
+    settle(el);
+  });
+  el.addEventListener('change', () => paint());
+});
+$('hand').addEventListener('click', byHand);
+$('cli').addEventListener('submit', e => { e.preventDefault(); byCommand(); });
+addEventListener('keydown', e => { if (e.ctrlKey && e.metaKey && e.code === 'KeyA') { e.preventDefault(); byHand(true); } });
+
+async function copyText(text, button) {
+  let ok = true;
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const field = document.createElement('textarea');
+    field.value = text;
+    field.readOnly = true;
+    field.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+    document.body.append(field);
+    field.focus({ preventScroll: true });
+    field.select();
+    field.setSelectionRange(0, text.length);
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    field.remove();
+    button.focus({ preventScroll: true });
+  }
+  return ok;
+}
+let uncopy;
+$('copy-cli').addEventListener('click', async () => {
+  settle();
+  const btn = $('copy-cli');
+  const marks = [{type:'arrow',from:a,to:b,text:LABEL,color:'#FF6B35',width:7,size:28}];
+  const text = "kiri annotate frame.png --marks '" + JSON.stringify(marks) + "'";
+  const ok = await copyText(text,btn);
+  btn.textContent = ok ? 'Copied' : 'Copy manually';
+  if (!ok) window.prompt('Copy this command',text);
+  clearTimeout(uncopy);
+  uncopy = setTimeout(()=>btn.textContent='Copy command',1600);
+});
+$('copy').addEventListener('click', async () => {
+  const text = $('prompt').textContent.trim();
+  const ok = await copyText(text,$('copy'));
+  if (!ok) getSelection().selectAllChildren($('prompt'));
+  $('told').textContent = ok ? 'Copied. Paste it to your agent.' : 'The prompt is selected. Press Command C to copy it.';
+  if (ok) { card.classList.add('taken'); $('copy').textContent = 'Copied'; }
+  clearTimeout(reset);
+  reset = setTimeout(() => { card.classList.remove('taken'); $('copy').textContent = 'Copy install prompt'; }, 1600);
+});
+
+layout();
+new ResizeObserver(layout).observe(stage);
+if (!calm.matches) {
+  reach = 0; typed = ''; paint();
+  new IntersectionObserver(([entry], seen) => { if (entry.isIntersecting) { seen.disconnect(); byHand(); } }, { threshold: .4 }).observe(stage);
+}
+</script>
+</body>
+</html>

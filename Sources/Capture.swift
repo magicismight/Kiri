@@ -86,20 +86,26 @@ extension CGRect {
 struct WindowTarget {
     let rect: CGRect
     let id: CGWindowID
+    let owner: pid_t
+    let app: String
+    let title: String
 
     static func visible() -> [Self] {
         let items =
             CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] ?? []
         return items.compactMap { item in
-            guard item[kCGWindowOwnerPID as String] as? pid_t != getpid(),
+            guard let owner = item[kCGWindowOwnerPID as String] as? pid_t, owner != getpid(),
                 item[kCGWindowLayer as String] as? Int == 0,
                 let id = item[kCGWindowNumber as String] as? CGWindowID,
                 let bounds = item[kCGWindowBounds as String] as? NSDictionary,
                 let frame = CGRect(dictionaryRepresentation: bounds), frame.width > 8, frame.height > 8,
                 (item[kCGWindowAlpha as String] as? Double ?? 1) > 0
             else { return nil }
-            return Self(rect: frame.integral, id: id)
+            return Self(
+                rect: frame.integral, id: id, owner: owner,
+                app: item[kCGWindowOwnerName as String] as? String ?? "",
+                title: item[kCGWindowName as String] as? String ?? "")
         }
     }
 

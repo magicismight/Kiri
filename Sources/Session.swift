@@ -229,6 +229,8 @@ import UniformTypeIdentifiers
                 ?? currentPanel?.canvas
         else { return }
         let field = NSTextField(string: mark.text)
+        field.setAccessibilityIdentifier(line ? "kiri.edit.label" : "kiri.edit.text")
+        field.setAccessibilityLabel(line ? "Line Label" : "Annotation Text")
         field.isBordered = false
         field.drawsBackground = false
         field.font = mark.font

@@ -149,10 +149,10 @@ import AppKit
         }
         if session.art == nil {
             badge(
-                "拖动框选    单击窗口    ⌘A 本屏    ⇧⌘A 全部屏幕",
+                "Drag to select    Click a window    ⌘A This display    ⇧⌘A All displays",
                 at: CGPoint(x: screen.midX, y: screen.maxY - 84), centered: true)
         } else if session.loading {
-            badge("正在截取窗口…", at: CGPoint(x: screen.midX, y: screen.midY), centered: true)
+            badge("Capturing window…", at: CGPoint(x: screen.midX, y: screen.midY), centered: true)
         }
     }
 

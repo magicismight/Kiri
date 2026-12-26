@@ -8,11 +8,11 @@ enum Tool: String, CaseIterable {
     case text = "textformat"
     var hint: String {
         switch self {
-        case .select: "选择或移动 · V"
-        case .box: "矩形 · R"
-        case .arrow: "箭头 · A　线段 · L"
-        case .pen: "手绘 · P"
-        case .text: "文字 · T"
+        case .select: "Select or Move · V"
+        case .box: "Rectangle · R"
+        case .arrow: "Arrow · A    Line · L"
+        case .pen: "Pen · P"
+        case .text: "Text · T"
         }
     }
 }

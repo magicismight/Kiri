@@ -12,10 +12,17 @@ import ScreenCaptureKit
     var hotkey: EventHotKeyRef?
     var session: Session?
     var permission: PermissionPanel?
+    private var agent: AgentBridge?
     var busy = false
     private var captured = false
 
     static func main() {
+        let args = Array(CommandLine.arguments.dropFirst())
+        if AgentCLI.handles(args) {
+            Task { await AgentCLI.run(args) }
+            CFRunLoopRun()
+            return
+        }
         let app = NSApplication.shared
         app.delegate = shared
         app.setActivationPolicy(.accessory)
@@ -31,6 +38,7 @@ import ScreenCaptureKit
                 return noErr
             }, 1, &spec, nil, nil)
         let login = CommandLine.arguments.contains("--login")
+        if login { agent = AgentBridge() }
         let defaults = UserDefaults.standard
         if status != noErr || !register(shortcut) {
             showPreferences()

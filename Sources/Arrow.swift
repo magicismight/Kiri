@@ -21,9 +21,9 @@ struct Connection: Equatable {
 }
 
 enum ArrowStyle: String, CaseIterable {
-    case straight = "直线"
-    case elbow = "折线"
-    case curve = "曲线"
+    case straight = "Straight"
+    case elbow = "Elbow"
+    case curve = "Curve"
 
     var symbol: String {
         switch self {

@@ -8,6 +8,10 @@ if [[ ! -f "$app/Resources/Kiri.icns" || Resources/Icon.jpg -nt "$app/Resources/
     iconutil -c icns .build/Kiri.iconset -o "$app/Resources/Kiri.icns"
 fi
 cp Resources/Info.plist "$app/"
+for skill in install-kiri kiri-screenshot; do
+    mkdir -p "$app/Resources/Skills/$skill"
+    cp ".agents/skills/$skill/SKILL.md" "$app/Resources/Skills/$skill/"
+done
 xcrun swiftc -module-cache-path .build/modules -swift-version 6 -O -whole-module-optimization -target arm64-apple-macos26.0 Sources/*.swift -o "$app/MacOS/Kiri"
 if [[ -n "${KIRI_SIGN_IDENTITY:-}" ]]; then
     codesign --force --sign "$KIRI_SIGN_IDENTITY" .build/Kiri.app

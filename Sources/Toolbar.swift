@@ -59,8 +59,8 @@ extension Session {
     private var layoutTool: Tool?
     private var layoutHasLabel = false
     private let palette: [(String, NSColor)] = [
-        ("红", .systemRed), ("橙", .systemOrange), ("黄", .systemYellow), ("绿", .systemGreen),
-        ("蓝", .systemBlue), ("紫", .systemPurple), ("白", .white), ("黑", .black),
+        ("Red", .systemRed), ("Orange", .systemOrange), ("Yellow", .systemYellow), ("Green", .systemGreen),
+        ("Blue", .systemBlue), ("Purple", .systemPurple), ("White", .white), ("Black", .black),
     ]
 
     init(_ session: Session) {
@@ -81,27 +81,27 @@ extension Session {
         buttons.removeAll()
         for t in Tool.allCases { add(.tool(t), t.rawValue, t.hint) }
         divider()
-        add(.color, "circle.fill", tool == .text ? "文字颜色" : "颜色")
+        add(.color, "circle.fill", tool == .text ? "Text Color" : "Color")
         if tool == .text {
-            add(.border, "chevron.down", "文字边框")
-            add(.size, "textformat.size", "字号")
+            add(.border, "chevron.down", "Text Border")
+            add(.size, "textformat.size", "Font Size")
         } else {
-            add(.width, "lineweight", "线条粗细")
+            add(.width, "lineweight", "Line Width")
             if tool == .arrow {
-                add(.style, "arrow.right", "线型和箭头")
-                add(.size, "textformat.size", "线段文字字号")
-                if hasLabel { add(.labelBackground, "chevron.down", "线条文字背景") }
+                add(.style, "arrow.right", "Line Style and Arrowhead")
+                add(.size, "textformat.size", "Label Size")
+                if hasLabel { add(.labelBackground, "chevron.down", "Label Background") }
             }
-            if tool == .select { add(.size, "textformat.size", "字号") }
+            if tool == .select { add(.size, "textformat.size", "Font Size") }
         }
         divider()
-        add(.undo, "arrow.uturn.backward", "撤销 · ⌘Z")
-        add(.redo, "arrow.uturn.forward", "重做 · ⇧⌘Z")
-        add(.clear, "eraser", "清空标注 · ⇧Delete")
+        add(.undo, "arrow.uturn.backward", "Undo · ⌘Z")
+        add(.redo, "arrow.uturn.forward", "Redo · ⇧⌘Z")
+        add(.clear, "eraser", "Clear Annotations · ⇧Delete")
         divider()
-        add(.cancel, "xmark", "取消截图")
-        add(.save, "square.and.arrow.down", "存储 PNG · ⌘S")
-        add(.copy, "doc.on.doc.fill", "复制 · ⌘C 或回车")
+        add(.cancel, "xmark", "Cancel Capture")
+        add(.save, "square.and.arrow.down", "Save PNG · ⌘S")
+        add(.copy, "doc.on.doc.fill", "Copy · ⌘C or Return")
         frame.size.width = offset + 6
         strip.frame = bounds
     }
@@ -122,16 +122,21 @@ extension Session {
         b.bezelStyle = .regularSquare
         b.isBordered = false
         b.setAccessibilityLabel(hint)
+        if case .tool(let tool) = action {
+            b.setAccessibilityIdentifier("kiri.tool.\(tool)")
+        } else {
+            b.setAccessibilityIdentifier("kiri.action.\(action)")
+        }
         b.focusRingType = .none
         b.symbolConfiguration = .init(pointSize: 16, weight: .medium)
         let titled = action == .border || action == .labelBackground
         if titled {
-            b.title = action == .border ? "边框" : "背景"
+            b.title = action == .border ? "Border" : "Background"
             b.font = .systemFont(ofSize: 13, weight: .medium)
             b.imagePosition = .imageTrailing
             b.symbolConfiguration = .init(pointSize: 9, weight: .semibold)
         }
-        b.frame = CGRect(x: offset, y: 6, width: titled ? 54 : 32, height: 32)
+        b.frame = CGRect(x: offset, y: 6, width: titled ? ceil(b.fittingSize.width) + 14 : 32, height: 32)
         b.wantsLayer = true
         b.layer?.cornerRadius = 16
         b.toolTip = hint
@@ -213,19 +218,19 @@ extension Session {
         switch action {
         case .border, .color, .labelBackground:
             if action == .labelBackground {
-                item("无背景", .labelBackground(nil), mark?.labelBackground == nil, in: menu)
+                item("No Background", .labelBackground(nil), mark?.labelBackground == nil, in: menu)
                 menu.addItem(.separator())
             } else if action == .border {
                 if border == nil {
-                    item("添加边框", .border(mark?.color ?? s.color), false, in: menu)
+                    item("Add Border", .border(mark?.color ?? s.color), false, in: menu)
                 } else {
-                    item("移除边框", .border(nil), false, in: menu)
+                    item("Remove Border", .border(nil), false, in: menu)
                 }
                 let widths = NSMenu()
                 for w: CGFloat in [1, 2, 3, 4, 6, 8] {
                     item("\(Int(w)) pt", .borderWidth(w), w == (mark?.width ?? s.borderWidth), in: widths)
                 }
-                menu.addItem(withTitle: "边框粗细", action: nil, keyEquivalent: "").submenu = widths
+                menu.addItem(withTitle: "Border Width", action: nil, keyEquivalent: "").submenu = widths
                 menu.addItem(.separator())
             }
             for (name, color) in palette {
@@ -255,7 +260,7 @@ extension Session {
             }
         case .style:
             let tip = mark?.showsTip ?? s.showsTip
-            item(tip ? "移除箭头" : "添加箭头", .tip(!tip), false, in: menu)
+            item(tip ? "Remove Arrowhead" : "Add Arrowhead", .tip(!tip), false, in: menu)
             menu.addItem(.separator())
             for style in ArrowStyle.allCases {
                 item(
