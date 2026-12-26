@@ -73,6 +73,7 @@ import AppKit
         precondition(
             selection.resized(at: 1, to: CGPoint(x: -120, y: 160))
                 == CGRect(x: -300, y: 160, width: 200, height: 120))
+        exerciseToolbar(screen)
         let s = Session([screen, other])
         s.select(selection)
         s.change(art)

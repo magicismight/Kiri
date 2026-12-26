@@ -47,14 +47,67 @@ extension Session {
     }
 }
 
+// Drawing the highlight on the button keeps pointer feedback local to the palette.
+@MainActor private final class PaletteButton: NSButton {
+    private var hovering = false
+    var isCurrent = false {
+        didSet {
+            guard oldValue != isCurrent else { return }
+            setAccessibilitySelected(isCurrent)
+            refreshHighlight()
+        }
+    }
+
+    override var isEnabled: Bool {
+        didSet { if oldValue != isEnabled { refreshHighlight() } }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        hovering = true
+        refreshHighlight()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hovering = false
+        refreshHighlight()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshHighlight()
+    }
+
+    private func refreshHighlight() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let accent = NSColor.controlAccentColor
+            let hover = NSColor.labelColor.withAlphaComponent(0.09)
+            layer?.backgroundColor =
+                (isCurrent ? accent : hovering && isEnabled ? hover : NSColor.clear).cgColor
+            contentTintColor = isCurrent ? .alternateSelectedControlTextColor : .labelColor
+        }
+    }
+}
+
 @MainActor final class Toolbar: NSView {
     private enum Action: Equatable {
         case tool(Tool)
         case color, width, size, border, labelBackground, style, format, undo, redo, clear, cancel, save, copy
     }
+
+    private enum Metrics {
+        static let side: CGFloat = 32
+        static let inset: CGFloat = 4
+        static let height = side + 2 * inset
+        static let step = side + 2
+        static let sectionGap: CGFloat = 8
+        static let formatGap: CGFloat = 10
+    }
+
     private weak var session: Session?
-    private var buttons: [(Action, NSButton)] = []
-    private var offset: CGFloat = 6
+    private var buttons: [(Action, PaletteButton)] = []
+    private var backings: [CALayer] = []
+    private var swatchColor: NSColor?
+    private var showingLine = false
     private let palette: [(String, NSColor)] = [
         ("Red", .systemRed), ("Orange", .systemOrange), ("Yellow", .systemYellow), ("Green", .systemGreen),
         ("Blue", .systemBlue), ("Purple", .systemPurple), ("White", .white), ("Black", .black),
@@ -62,19 +115,21 @@ extension Session {
 
     init(_ session: Session) {
         self.session = session
-        super.init(frame: CGRect(x: 0, y: 0, width: 10, height: 44))
+        super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 22
-        layer?.cornerCurve = .continuous
-        layer?.borderWidth = 0.5
-        layer?.shadowOpacity = 0.18
-        layer?.shadowRadius = 6
-        layer?.shadowOffset = CGSize(width: 0, height: -2)
+        clipsToBounds = false
+        setAccessibilityRole(.toolbar)
+        setAccessibilityLabel("Annotations")
         buildControls()
         refreshAppearance()
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    // A click in a gap between groups must never start a new capture on the canvas.
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseDragged(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {}
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -82,84 +137,154 @@ extension Session {
     }
 
     private func refreshAppearance() {
-        // Keep the surface and symbols in the same appearance on light and dark captures.
+        // Stabilize the glass when moving between bright and dark regions of the same screenshot.
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(1).cgColor
-            layer?.borderColor = NSColor.separatorColor.cgColor
+            let contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+            let solid = contrast || NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+            for backing in backings {
+                backing.backgroundColor =
+                    NSColor.windowBackgroundColor.withAlphaComponent(solid ? 1 : 0.86).cgColor
+                backing.borderColor = NSColor.separatorColor.cgColor
+                backing.borderWidth = contrast ? 1 : 0.5
+            }
+            swatchColor = nil
             update()
         }
     }
 
     private func buildControls() {
-        for t in Tool.allCases { add(.tool(t), t.rawValue, t.hint) }
-        divider()
-        add(.color, "circle.fill", "Color")
-        add(.format, "slider.horizontal.3", "Style")
-        divider()
-        add(.undo, "arrow.uturn.backward", "Undo · ⌘Z")
-        add(.redo, "arrow.uturn.forward", "Redo · ⇧⌘Z")
-        add(.clear, "eraser", "Clear Annotations · ⇧Delete")
-        divider()
-        add(.cancel, "xmark", "Cancel Capture")
-        add(.save, "square.and.arrow.down", "Save PNG · ⌘S")
-        add(.copy, "doc.on.doc.fill", "Copy · ⌘C or Return")
-        frame.size.width = offset + 6
+        typealias Item = (Action, String, String)
+        let tools: [Item] = Tool.allCases.map { (.tool($0), $0.rawValue, $0.hint) }
+        let sections: [[Item]] = [
+            tools + [(.color, "circle.fill", "Color"), (.format, "slider.horizontal.3", "Style")],
+            [
+                (.undo, "arrow.uturn.backward", "Undo · ⌘Z"), (.redo, "arrow.uturn.forward", "Redo · ⇧⌘Z"),
+                (.clear, "eraser", "Clear All Annotations · ⇧Delete"),
+            ],
+            [
+                (.cancel, "xmark", "Cancel Capture · ⌘W"), (.save, "square.and.arrow.down", "Save PNG · ⌘S"),
+                (.copy, "doc.on.doc", "Copy · ⌘C or Return"),
+            ],
+        ]
+        let strip = NSView()
+        var x: CGFloat = 0
+        for section in sections {
+            let row = NSView()
+            var offset = Metrics.inset
+            for (action, name, hint) in section {
+                if action == .color {
+                    let line = NSBox(
+                        frame: CGRect(x: offset + Metrics.formatGap / 2, y: 12, width: 1, height: 16))
+                    line.boxType = .separator
+                    row.addSubview(line)
+                    offset += Metrics.formatGap
+                }
+                let button = makeButton(action, name, hint)
+                button.setFrameOrigin(CGPoint(x: offset + 1, y: Metrics.inset))
+                row.addSubview(button)
+                offset += Metrics.step
+            }
+            let frame = CGRect(x: x, y: 0, width: offset + Metrics.inset, height: Metrics.height)
+            let backing = CALayer()
+            backing.frame = frame
+            backing.cornerRadius = frame.height / 2
+            backing.shadowColor = NSColor.black.cgColor
+            backing.shadowOpacity = 0.20
+            backing.shadowRadius = 5
+            backing.shadowOffset = CGSize(width: 0, height: -2)
+            backing.shadowPath = CGPath(
+                roundedRect: backing.bounds, cornerWidth: backing.cornerRadius,
+                cornerHeight: backing.cornerRadius, transform: nil)
+            layer?.addSublayer(backing)
+            backings.append(backing)
+            let glass = NSGlassEffectView(frame: frame)
+            glass.cornerRadius = backing.cornerRadius
+            row.frame = glass.bounds
+            glass.contentView = row
+            strip.addSubview(glass)
+            x = frame.maxX + Metrics.sectionGap
+        }
+        setFrameSize(NSSize(width: x - Metrics.sectionGap, height: Metrics.height))
+        strip.frame = bounds
+        let container = NSGlassEffectContainerView(frame: bounds)
+        container.contentView = strip
+        addSubview(container)
     }
 
-    private func divider() {
-        let line = NSBox(frame: CGRect(x: offset + 7, y: 12, width: 1, height: 20))
-        line.boxType = .separator
-        addSubview(line)
-        offset += 15
-    }
-
-    private func add(_ action: Action, _ name: String, _ hint: String) {
-        let symbol =
-            NSImage(systemSymbolName: name, accessibilityDescription: hint) ?? NSImage(
-                named: NSImage.actionTemplateName)!
-        let b = NSButton(image: symbol, target: self, action: #selector(pressed))
+    private func makeButton(_ action: Action, _ name: String, _ hint: String) -> PaletteButton {
+        let symbol = NSImage(systemSymbolName: name, accessibilityDescription: hint)!
+        let b = PaletteButton(image: symbol, target: self, action: #selector(pressed))
         b.imagePosition = .imageOnly
-        b.bezelStyle = .regularSquare
+        b.bezelStyle = .toolbar
         b.isBordered = false
+        b.contentTintColor = .labelColor
         b.setAccessibilityLabel(hint)
         if case .tool(let tool) = action {
             b.setAccessibilityIdentifier("kiri.tool.\(tool)")
         } else {
             b.setAccessibilityIdentifier("kiri.action.\(action)")
         }
-        b.focusRingType = .none
-        b.symbolConfiguration = .init(pointSize: 16, weight: .medium)
-        b.frame = CGRect(x: offset, y: 6, width: 32, height: 32)
+        b.symbolConfiguration = .init(pointSize: 15, weight: .medium)
+        b.setFrameSize(NSSize(width: Metrics.side, height: Metrics.side))
         b.wantsLayer = true
-        b.layer?.cornerRadius = 16
+        b.layer?.cornerRadius = Metrics.side / 2
+        b.addTrackingArea(
+            NSTrackingArea(
+                rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                owner: b, userInfo: nil))
         b.toolTip = hint
         b.tag = buttons.count
         buttons.append((action, b))
-        addSubview(b)
-        offset += b.frame.width + 2
+        return b
+    }
+
+    private func swatch(for color: NSColor) -> NSImage {
+        NSImage(size: CGSize(width: 20, height: 20), flipped: false) { rect in
+            let chip = NSBezierPath(ovalIn: rect.insetBy(dx: 3, dy: 3))
+            color.setFill()
+            chip.fill()
+            NSColor.labelColor.withAlphaComponent(0.20).setStroke()
+            chip.lineWidth = 0.5
+            chip.stroke()
+            let ring = NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1))
+            NSColor.labelColor.withAlphaComponent(0.35).setStroke()
+            ring.lineWidth = 1
+            ring.stroke()
+            return true
+        }
     }
 
     func update() {
         guard let s = session else { return }
         let mark = s.typing ?? s.art?.selected
         for (action, b) in buttons {
-            let selected = action == .tool(s.tool)
-            b.layer?.backgroundColor =
-                (selected
-                ? NSColor.controlAccentColor.withAlphaComponent(0.20)
-                : action == .copy ? NSColor.controlAccentColor : NSColor.clear).cgColor
-            b.contentTintColor = action == .copy ? .white : selected ? .controlAccentColor : .labelColor
+            b.isCurrent = action == .tool(s.tool)
             switch action {
             case .tool(.arrow):
-                let symbol = s.tool == .arrow && !s.showsTip ? "line.diagonal" : Tool.arrow.rawValue
-                b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: Tool.arrow.hint)
-            case .color: b.contentTintColor = mark?.color ?? s.color
+                let line = s.tool == .arrow && !s.showsTip
+                if line != showingLine {
+                    showingLine = line
+                    b.image = NSImage(
+                        systemSymbolName: line ? "line.diagonal" : Tool.arrow.rawValue,
+                        accessibilityDescription: Tool.arrow.hint)
+                }
+            case .color:
+                let color = mark?.color ?? s.color
+                if color != swatchColor {
+                    swatchColor = color
+                    b.image = swatch(for: color)
+                    let name = palette.first { $0.1 == color }?.0 ?? "Custom"
+                    b.setAccessibilityValue(name)
+                    b.toolTip = "Color · \(name)"
+                }
             case .format:
                 let tool = mark?.tool ?? s.tool
-                b.toolTip =
+                let hint =
                     tool == .text
                     ? "Style · Border and Text Size"
                     : tool == .arrow ? "Style · Line, Arrowhead and Label" : "Style"
+                b.toolTip = hint
+                b.setAccessibilityLabel(hint)
             case .undo: b.isEnabled = !s.past.isEmpty || s.typing != nil
             case .redo: b.isEnabled = !s.future.isEmpty
             case .clear: b.isEnabled = !(s.art?.marks.isEmpty ?? true) || s.typing != nil
@@ -195,7 +320,8 @@ extension Session {
         let menu = NSMenu()
         let mark = s.art?.selected
         let border = mark == nil ? s.border : mark?.border
-        func item(_ title: String, _ value: Format, _ selected: Bool, image: NSImage? = nil, in list: NSMenu) {
+        func item(_ title: String, _ value: Format, _ selected: Bool, image: NSImage? = nil, in list: NSMenu)
+        {
             let row = list.addItem(withTitle: title, action: #selector(chose), keyEquivalent: "")
             row.target = self
             row.representedObject = value
@@ -205,17 +331,26 @@ extension Session {
         switch action {
         case .format:
             let tool = mark?.tool ?? s.tool
-            func group(_ title: String, _ setting: Action) {
+            func group(_ title: String, _ setting: Action, _ symbol: String) {
                 let nested = self.menu(for: setting, in: s)
                 let parent = menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
+                parent.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
                 parent.submenu = nested
             }
-            if tool == .text { group("Border", .border) } else { group("Line Width", .width) }
-            if tool == .arrow {
-                group("Line Style", .style)
-                if mark?.text.isEmpty == false { group("Label Background", .labelBackground) }
+            if tool == .text {
+                group("Border", .border, "rectangle")
+            } else {
+                group("Line Width", .width, "lineweight")
             }
-            if [.select, .arrow, .text].contains(tool) { group("Text Size", .size) }
+            if tool == .arrow {
+                group("Line Style", .style, (mark?.arrowStyle ?? s.arrowStyle).symbol)
+                if mark?.text.isEmpty == false {
+                    group("Label Background", .labelBackground, "character.textbox")
+                }
+            }
+            if [.select, .arrow, .text].contains(tool) {
+                group("Text Size", .size, "textformat.size")
+            }
         case .border, .color, .labelBackground:
             if action == .labelBackground {
                 item("No Background", .labelBackground(nil), mark?.labelBackground == nil, in: menu)
@@ -243,7 +378,8 @@ extension Session {
                     return true
                 }
                 if action == .labelBackground {
-                    item(name, .labelBackground(color), mark?.labelBackground == color, image: image, in: menu)
+                    item(
+                        name, .labelBackground(color), mark?.labelBackground == color, image: image, in: menu)
                 } else if action == .border {
                     item(name, .border(color), border == color, image: image, in: menu)
                 } else {

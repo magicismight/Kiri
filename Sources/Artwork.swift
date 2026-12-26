@@ -4,7 +4,7 @@ enum Tool: String, CaseIterable {
     case select = "cursorarrow"
     case box = "rectangle"
     case arrow = "arrow.up.right"
-    case pen = "pencil.tip"
+    case pen = "scribble"
     case text = "textformat"
     var hint: String {
         switch self {

@@ -128,11 +128,17 @@ import UniformTypeIdentifiers
         let r = art.rect.intersection(screen).offsetBy(dx: -screen.minX, dy: -screen.minY)
         let w = bar.frame.width
         let h = bar.frame.height
-        let x = max(6, min(view.bounds.width - w - 6, round(r.midX - w / 2)))
-        let y =
-            r.maxY + h + 12 < view.bounds.height
-            ? r.maxY + 9
-            : (r.minY > h + 12 ? r.minY - h - 9 : min(view.bounds.height - h - 8, max(6, r.maxY - h - 10)))
+        let gap: CGFloat = 14
+        let inset: CGFloat = 10
+        let x = max(inset, min(view.bounds.width - w - inset, round(r.midX - w / 2)))
+        let y: CGFloat
+        if r.maxY + gap + h + inset <= view.bounds.height {
+            y = r.maxY + gap
+        } else if r.minY >= inset + h + gap {
+            y = r.minY - gap - h
+        } else {
+            y = min(view.bounds.height - h - inset, max(inset, r.maxY - h - gap))
+        }
         bar.setFrameOrigin(CGPoint(x: x, y: y))
         if bar.superview !== view {
             bar.removeFromSuperview()

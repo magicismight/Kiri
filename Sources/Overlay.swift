@@ -75,6 +75,10 @@ import AppKit
     override func mouseMoved(with event: NSEvent) {
         guard let session else { return }
         session.updatePointer()
+        if let bar = toolbarFrame, bar.contains(session.pointer) {
+            NSCursor.arrow.set()
+            return
+        }
         if let control = session.control(at: session.pointer) {
             switch control {
             case .port: NSCursor.crosshair.set()
@@ -263,13 +267,22 @@ import AppKit
         if mark.acceptsConnections { ports(mark) }
     }
 
+    private var toolbarFrame: CGRect? {
+        guard let bar = subviews.first(where: { $0 is Toolbar && !$0.isHidden }) else { return nil }
+        return bar.frame.offsetBy(dx: viewport.minX, dy: viewport.minY)
+    }
+
     func badge(_ text: String, at point: CGPoint, centered: Bool = false) {
         let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
         let attrs: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor.white, .font: font]
         let size = (text as NSString).size(withAttributes: attrs)
         let w = ceil(size.width) + 22
         let x = min(point.x - (centered ? w / 2 : 0), viewport.maxX - w - 6)
-        let frame = CGRect(x: floor(x), y: point.y, width: w, height: ceil(size.height) + 10)
+        var frame = CGRect(x: floor(x), y: point.y, width: w, height: ceil(size.height) + 10)
+        if !centered, let bar = toolbarFrame, frame.intersects(bar.insetBy(dx: -6, dy: -6)) {
+            let above = bar.minY - frame.height - 8
+            frame.origin.y = above >= viewport.minY + 6 ? above : bar.maxY + 22
+        }
         NSColor(white: 0.09, alpha: 0.9).setFill()
         NSBezierPath(roundedRect: frame, xRadius: 8, yRadius: 8).fill()
         (text as NSString).draw(at: CGPoint(x: frame.minX + 11, y: frame.minY + 5), withAttributes: attrs)
