@@ -186,6 +186,7 @@ extension Mark {
     mutating func layoutLabel(in canvas: CGRect) {
         guard !text.isEmpty else {
             labelRect = .null
+            labelBackground = nil
             return
         }
         let size = (text as NSString).size(withAttributes: [.font: font])
@@ -251,12 +252,17 @@ extension Mark {
 
     @MainActor func drawLineLabel() {
         let r = labelRect
-        let rgb = color.usingColorSpace(.sRGB) ?? .black
-        let brightness = 0.299 * rgb.redComponent + 0.587 * rgb.greenComponent + 0.114 * rgb.blueComponent
-        let background = brightness > 0.53 ? NSColor(white: 0.11, alpha: 1) : NSColor.white
-        background.setFill()
-        NSBezierPath(roundedRect: r, xRadius: 5, yRadius: 5).fill()
+        var foreground = color
+        if let background = labelBackground {
+            background.setFill()
+            NSBezierPath(roundedRect: r, xRadius: 5, yRadius: 5).fill()
+            if background == color {
+                let rgb = background.usingColorSpace(.sRGB) ?? .black
+                let brightness = 0.299 * rgb.redComponent + 0.587 * rgb.greenComponent + 0.114 * rgb.blueComponent
+                foreground = brightness > 0.53 ? .black : .white
+            }
+        }
         (text as NSString).draw(
-            at: CGPoint(x: r.minX + 6, y: r.minY + 3), withAttributes: [.font: font, .foregroundColor: color])
+            at: CGPoint(x: r.minX + 6, y: r.minY + 3), withAttributes: [.font: font, .foregroundColor: foreground])
     }
 }

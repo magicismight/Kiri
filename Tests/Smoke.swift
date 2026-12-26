@@ -73,6 +73,30 @@ import AppKit
         let permission = PermissionPanel()
         let overlay = Overlay(display: screen, session: s)
         s.panels = [overlay]
+        // A transparent label should expose the screenshot even where its line passes.
+        let segment = Mark(
+            tool: .arrow, color: .blue, width: 4, fontSize: 18,
+            points: [CGPoint(x: -280, y: 150), CGPoint(x: -120, y: 150)], text: "文字")
+        s.put(segment)
+        let label = s.art!.selected!
+        let x = Int((label.labelRect.minX + 3 - selection.minX) * 2)
+        let y = Int((segment.points[0].y - selection.minY) * 2)
+        let transparent = s.art!.render(s.screens, window: nil)!
+        precondition(label.labelBackground == nil)
+        check(transparent, x, y, 0)
+        check(transparent, x - 16, y, 2)
+        s.apply(.labelBackground(.green))
+        let filled = s.art!.selected!
+        precondition(filled.color == label.color && filled.labelRect == label.labelRect)
+        check(s.art!.render(s.screens, window: nil)!, x, y, 1)
+        s.undo()
+        precondition(s.art!.selected == label)
+        s.redo()
+        precondition(s.art!.selected == filled)
+        s.apply(.labelBackground(nil))
+        precondition(
+            s.art!.render(s.screens, window: nil)!.dataProvider!.data! as Data == transparent.dataProvider!.data!
+                as Data)
         s.select(CGRect(x: -705, y: 36, width: 620, height: 260))
         try exerciseSelection(s)
         if CommandLine.arguments.contains("--preview") {
@@ -84,7 +108,7 @@ import AppKit
             }
         }
         print(
-            "Passed crop, placement, 2× export, stitched displays, resize, undo/redo, native views, mark editing, connectors, line adjustments and labels"
+            "Passed crop, placement, 2× export, stitched displays, resize, undo/redo, native views, mark editing, connectors, line adjustments and label backgrounds"
         )
     }
     @MainActor static func permissionFlow() async throws {
@@ -242,6 +266,10 @@ import AppKit
         drag(start, end)
         let plain = s.art!.selected!
         precondition(!plain.showsTip && s.tool == .select)
+        func hasBackgroundButton() -> Bool {
+            s.bar.contentView!.subviews.contains { ($0 as? NSButton)?.title == "背景" }
+        }
+        precondition(!hasBackgroundButton())
         let at = LineRoute(plain).point(at: 0.3)
         s.pick(.select)
         drag(at, at)
@@ -249,6 +277,7 @@ import AppKit
         precondition(s.typing?.id == plain.id && s.field?.alignment == .center)
         enter("说明")
         let labeled = s.art!.selected!
+        precondition(labeled.labelBackground == nil && hasBackgroundButton())
         precondition(labeled.id == plain.id && labeled.text == "说明" && s.art!.marks.count == 1)
         precondition(labeled.labelRect.contains(at) && abs(labeled.labelFraction - 0.3) < 0.001)
         precondition(s.art!.hit(labeled.labelRect.origin)?.id == plain.id)
@@ -298,14 +327,19 @@ import AppKit
         s.down(at: textPoint, clicks: 2)
         enter("新文字")
         precondition(s.art!.selected!.text == "新文字" && s.art!.marks.count == 1)
+        s.apply(.labelBackground(.black))
+        s.down(at: textPoint, clicks: 2)
+        enter("更新")
+        precondition(s.art!.selected!.labelBackground == .black)
         let withLabel = s.art!.render(s.screens, window: nil)!
         s.down(at: textPoint, clicks: 2)
         enter("")
         precondition(s.art!.selected!.text.isEmpty && s.art!.selected!.id == plain.id)
+        precondition(s.art!.selected!.labelBackground == nil && !hasBackgroundButton())
         let withoutLabel = s.art!.render(s.screens, window: nil)!
         precondition(withLabel.dataProvider!.data! as Data != withoutLabel.dataProvider!.data! as Data)
         s.undo()
-        precondition(s.art!.selected!.text == "新文字")
+        precondition(s.art!.selected!.text == "更新" && s.art!.selected!.labelBackground == .black)
         press("a", 0)
         precondition(s.showsTip)
         s.select(frame)

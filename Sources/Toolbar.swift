@@ -8,6 +8,7 @@ enum Format {
     case borderWidth(CGFloat)
     case arrow(ArrowStyle)
     case tip(Bool)
+    case labelBackground(NSColor?)
 }
 
 extension Session {
@@ -25,6 +26,7 @@ extension Session {
                 if mark.arrowStyle != style { mark.bend = .zero }
                 mark.arrowStyle = style
             case .tip(let enabled): mark.showsTip = enabled
+            case .labelBackground(let c): mark.labelBackground = c
             }
             put(mark)
         } else {
@@ -38,6 +40,7 @@ extension Session {
                 if border == nil { border = color }
             case .arrow(let style): arrowStyle = style
             case .tip(let enabled): showsTip = enabled
+            case .labelBackground: return
             }
             bar.update()
         }
@@ -47,13 +50,14 @@ extension Session {
 @MainActor final class Toolbar: NSGlassEffectView {
     private enum Action: Equatable {
         case tool(Tool)
-        case color, width, size, border, style, undo, redo, clear, cancel, save, copy
+        case color, width, size, border, labelBackground, style, undo, redo, clear, cancel, save, copy
     }
     private let strip = NSView()
     private weak var session: Session?
     private var buttons: [(Action, NSButton)] = []
     private var offset: CGFloat = 6
     private var layoutTool: Tool?
+    private var layoutHasLabel = false
     private let palette: [(String, NSColor)] = [
         ("红", .systemRed), ("橙", .systemOrange), ("黄", .systemYellow), ("绿", .systemGreen),
         ("蓝", .systemBlue), ("紫", .systemPurple), ("白", .white), ("黑", .black),
@@ -69,8 +73,9 @@ extension Session {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    private func layout(for tool: Tool) {
+    private func layout(for tool: Tool, hasLabel: Bool) {
         layoutTool = tool
+        layoutHasLabel = hasLabel
         offset = 6
         strip.subviews.forEach { $0.removeFromSuperview() }
         buttons.removeAll()
@@ -85,6 +90,7 @@ extension Session {
             if tool == .arrow {
                 add(.style, "arrow.right", "线型和箭头")
                 add(.size, "textformat.size", "线段文字字号")
+                if hasLabel { add(.labelBackground, "chevron.down", "线条文字背景") }
             }
             if tool == .select { add(.size, "textformat.size", "字号") }
         }
@@ -118,13 +124,14 @@ extension Session {
         b.setAccessibilityLabel(hint)
         b.focusRingType = .none
         b.symbolConfiguration = .init(pointSize: 16, weight: .medium)
-        if action == .border {
-            b.title = "边框"
+        let titled = action == .border || action == .labelBackground
+        if titled {
+            b.title = action == .border ? "边框" : "背景"
             b.font = .systemFont(ofSize: 13, weight: .medium)
             b.imagePosition = .imageTrailing
             b.symbolConfiguration = .init(pointSize: 9, weight: .semibold)
         }
-        b.frame = CGRect(x: offset, y: 6, width: action == .border ? 54 : 32, height: 32)
+        b.frame = CGRect(x: offset, y: 6, width: titled ? 54 : 32, height: 32)
         b.wantsLayer = true
         b.layer?.cornerRadius = 16
         b.toolTip = hint
@@ -138,7 +145,8 @@ extension Session {
         guard let s = session else { return }
         let mark = s.typing ?? s.art?.selected
         let tool = mark?.tool ?? s.tool
-        if layoutTool != tool { layout(for: tool) }
+        let hasLabel = tool == .arrow && (s.typing != nil || mark?.text.isEmpty == false)
+        if layoutTool != tool || layoutHasLabel != hasLabel { layout(for: tool, hasLabel: hasLabel) }
         for (action, b) in buttons {
             let selected = action == .tool(s.tool)
             b.layer?.backgroundColor =
@@ -151,6 +159,8 @@ extension Session {
                 let symbol = s.tool == .arrow && !s.showsTip ? "line.diagonal" : Tool.arrow.rawValue
                 b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: Tool.arrow.hint)
             case .color: b.contentTintColor = mark?.color ?? s.color
+            case .labelBackground:
+                b.layer?.backgroundColor = mark?.labelBackground?.withAlphaComponent(0.2).cgColor
             case .border:
                 if let c = mark == nil ? s.border : mark?.border {
                     b.layer?.backgroundColor = c.withAlphaComponent(0.2).cgColor
@@ -201,8 +211,11 @@ extension Session {
             row.state = selected ? .on : .off
         }
         switch action {
-        case .border, .color:
-            if action == .border {
+        case .border, .color, .labelBackground:
+            if action == .labelBackground {
+                item("无背景", .labelBackground(nil), mark?.labelBackground == nil, in: menu)
+                menu.addItem(.separator())
+            } else if action == .border {
                 if border == nil {
                     item("添加边框", .border(mark?.color ?? s.color), false, in: menu)
                 } else {
@@ -224,7 +237,9 @@ extension Session {
                     path.stroke()
                     return true
                 }
-                if action == .border {
+                if action == .labelBackground {
+                    item(name, .labelBackground(color), mark?.labelBackground == color, image: image, in: menu)
+                } else if action == .border {
                     item(name, .border(color), border == color, image: image, in: menu)
                 } else {
                     item(name, .color(color), color == (mark?.color ?? s.color), image: image, in: menu)

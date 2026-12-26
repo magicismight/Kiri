@@ -33,6 +33,7 @@ struct Mark: Equatable {
     var bend: CGSize = .zero
     var labelFraction: CGFloat = 0.5
     var labelRect: CGRect = .null
+    var labelBackground: NSColor?
 
     var acceptsConnections: Bool { tool == .box || tool == .text }
     var font: NSFont { .systemFont(ofSize: fontSize, weight: .semibold) }
@@ -100,6 +101,15 @@ struct Mark: Equatable {
         let stroke = path
         stroke.lineJoinStyle = .round
         stroke.lineCapStyle = .round
+        let hasLabel = tool == .arrow && !text.isEmpty
+        // Leave the original pixels under the text intact, including when selected.
+        let clip = hasLabel && labelBackground == nil ? NSGraphicsContext.current?.cgContext : nil
+        if let clip {
+            clip.saveGState()
+            clip.addRect(clip.boundingBoxOfClipPath)
+            clip.addRect(labelRect)
+            clip.clip(using: .evenOdd)
+        }
         if highlighted && (tool == .arrow || tool == .pen) {
             NSColor.controlAccentColor.withAlphaComponent(0.32).setStroke()
             stroke.lineWidth = width + 7
@@ -112,7 +122,8 @@ struct Mark: Equatable {
         }
         stroke.lineWidth = width
         stroke.stroke()
-        if tool == .arrow && !text.isEmpty { drawLineLabel() }
+        clip?.restoreGState()
+        if hasLabel { drawLineLabel() }
     }
 }
 
