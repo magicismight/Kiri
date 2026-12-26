@@ -10,7 +10,7 @@ enum Tool: String, CaseIterable {
         switch self {
         case .select: "选择或移动 · V"
         case .box: "矩形 · R"
-        case .arrow: "箭头 · A"
+        case .arrow: "箭头 · A　线段 · L"
         case .pen: "手绘 · P"
         case .text: "文字 · T"
         }
@@ -29,6 +29,10 @@ struct Mark: Equatable {
     var arrowStyle: ArrowStyle = .straight
     var start: Connection?
     var end: Connection?
+    var showsTip = true
+    var bend: CGSize = .zero
+    var labelFraction: CGFloat = 0.5
+    var labelRect: CGRect = .null
 
     var acceptsConnections: Bool { tool == .box || tool == .text }
     var font: NSFont { .systemFont(ofSize: fontSize, weight: .semibold) }
@@ -41,7 +45,8 @@ struct Mark: Equatable {
                 dx: -6, dy: -4)
         case .box: return CGRect(from: a, to: b)
         case .pen where points.count == 1: return CGRect(origin: a, size: .zero)
-        case .pen, .arrow: return path.bounds
+        case .pen: return path.bounds
+        case .arrow: return path.bounds.union(labelRect)
         case .select: return .null
         }
     }
@@ -51,7 +56,7 @@ struct Mark: Equatable {
         switch tool {
         case .box: return NSBezierPath(rect: CGRect(from: a, to: b))
         case .text: return NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5)
-        case .arrow: return arrowPath(from: a, to: b)
+        case .arrow: return LineRoute(self).path(width: width, showTip: showsTip)
         case .pen, .select:
             let stroke = NSBezierPath()
             stroke.move(to: a)
@@ -66,6 +71,7 @@ struct Mark: Equatable {
     }
 
     func contains(_ point: CGPoint) -> Bool {
+        if tool == .arrow && labelRect.contains(point) { return true }
         if tool == .text { return outerBounds.insetBy(dx: -2, dy: -2).contains(point) }
         guard let a = points.first else { return false }
         if a.distance(to: point) <= width / 2 + 4 { return true }
@@ -106,6 +112,7 @@ struct Mark: Equatable {
         }
         stroke.lineWidth = width
         stroke.stroke()
+        if tool == .arrow && !text.isEmpty { drawLineLabel() }
     }
 }
 
@@ -138,14 +145,19 @@ struct Artwork {
         return connection.side.point(on: mark.outerBounds)
     }
 
-    mutating func replace(_ mark: Mark) {
+    mutating func replace(_ updated: Mark) {
+        var mark = updated
+        if mark.tool == .arrow { mark.layoutLabel(in: rect) }
         if let i = marks.firstIndex(where: { $0.id == mark.id }) { marks[i] = mark } else { marks.append(mark) }
         selection = mark.id
         if mark.acceptsConnections {
-            let rect = mark.outerBounds
-            for i in marks.indices {
-                if let link = marks[i].start, link.id == mark.id { marks[i].points[0] = link.side.point(on: rect) }
-                if let link = marks[i].end, link.id == mark.id { marks[i].points[1] = link.side.point(on: rect) }
+            let bounds = mark.outerBounds
+            for i in marks.indices where marks[i].start?.id == mark.id || marks[i].end?.id == mark.id {
+                if let link = marks[i].start, link.id == mark.id {
+                    marks[i].points[0] = link.side.point(on: bounds)
+                }
+                if let link = marks[i].end, link.id == mark.id { marks[i].points[1] = link.side.point(on: bounds) }
+                marks[i].layoutLabel(in: rect)
             }
         }
     }
@@ -153,9 +165,10 @@ struct Artwork {
     mutating func deleteSelection() {
         guard let selection else { return }
         marks.removeAll { $0.id == selection }
-        for i in marks.indices {
+        for i in marks.indices where marks[i].start?.id == selection || marks[i].end?.id == selection {
             if marks[i].start?.id == selection { marks[i].start = nil }
             if marks[i].end?.id == selection { marks[i].end = nil }
+            marks[i].layoutLabel(in: rect)
         }
         self.selection = nil
     }

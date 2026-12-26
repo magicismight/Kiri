@@ -40,7 +40,7 @@ import AppKit
         if let control = session.control(at: session.pointer) {
             switch control {
             case .port: NSCursor.crosshair.set()
-            case .corner, .endpoint: NSCursor.openHand.set()
+            case .corner, .endpoint, .bend: NSCursor.openHand.set()
             }
         } else if let i = session.hitHandle(session.pointer) {
             if i == 1 || i == 7 {
@@ -73,8 +73,12 @@ import AppKit
         window?.makeKey()
         session?.down(at: location(event), clicks: event.clickCount)
     }
-    override func mouseDragged(with event: NSEvent) { session?.drag(to: location(event)) }
-    override func mouseUp(with event: NSEvent) { session?.up(at: location(event)) }
+    override func mouseDragged(with event: NSEvent) {
+        session?.drag(to: location(event), shift: event.modifierFlags.contains(.shift))
+    }
+    override func mouseUp(with event: NSEvent) {
+        session?.up(at: location(event), shift: event.modifierFlags.contains(.shift))
+    }
     override func rightMouseDown(with event: NSEvent) { session?.finish() }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -98,7 +102,11 @@ import AppKit
             NSGraphicsContext.saveGraphicsState()
             r.clip()
             if let art = session.art {
-                for mark in art.marks where mark.id != session.typing?.id {
+                for var mark in art.marks {
+                    if mark.id == session.typing?.id {
+                        if mark.tool != .arrow { continue }
+                        mark.text = ""
+                    }
                     mark.draw(highlighted: mark.id == art.selection && session.draft == nil)
                 }
                 session.draft?.draw()
@@ -170,6 +178,19 @@ import AppKit
 
     private func drawSelection(_ mark: Mark) {
         if mark.tool == .arrow {
+            if let p = mark.bendControl {
+                let diamond = NSBezierPath()
+                diamond.move(to: CGPoint(x: p.x, y: p.y - 6))
+                diamond.line(to: CGPoint(x: p.x + 6, y: p.y))
+                diamond.line(to: CGPoint(x: p.x, y: p.y + 6))
+                diamond.line(to: CGPoint(x: p.x - 6, y: p.y))
+                diamond.close()
+                NSColor.white.setFill()
+                diamond.fill()
+                NSColor.controlAccentColor.setStroke()
+                diamond.lineWidth = 2
+                diamond.stroke()
+            }
             for p in mark.points { dot(p) }
             return
         }

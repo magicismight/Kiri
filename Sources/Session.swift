@@ -22,6 +22,7 @@ import UniformTypeIdentifiers
     var border: NSColor?
     var borderWidth: CGFloat = 2
     var arrowStyle: ArrowStyle = .straight
+    var showsTip = true
     var field: NSTextField?
     var typing: Mark?
     var loading = false
@@ -145,10 +146,11 @@ import UniformTypeIdentifiers
         if let art, !art.marks.isEmpty { change(Artwork(rect: art.rect)) }
     }
 
-    func pick(_ tool: Tool) {
+    func pick(_ tool: Tool, withTip: Bool = true) {
         commitText()
         art?.selection = nil
         self.tool = tool
+        if tool == .arrow { showsTip = withTip }
         refresh()
     }
 
@@ -211,7 +213,18 @@ import UniformTypeIdentifiers
     }
 
     func startText(_ mark: Mark) {
-        guard let p = mark.points.first, let rect = art?.rect,
+        guard let first = mark.points.first, let rect = art?.rect else { return }
+        let line = mark.tool == .arrow
+        let label = mark.labelRect
+        let p: CGPoint
+        if !label.isNull {
+            p = CGPoint(x: label.midX, y: label.midY)
+        } else if line {
+            p = LineRoute(mark).point(at: mark.labelFraction)
+        } else {
+            p = first
+        }
+        guard
             let canvas = panels.first(where: { $0.canvas.display.rect.contains(p) })?.canvas
                 ?? currentPanel?.canvas
         else { return }
@@ -226,6 +239,21 @@ import UniformTypeIdentifiers
         field.frame = CGRect(
             x: p.x - canvas.display.rect.minX - 2, y: p.y - canvas.display.rect.minY,
             width: max(28, min(rect.maxX, canvas.display.rect.maxX) - p.x + 2), height: ceil(mark.fontSize * 1.4))
+        if line {
+            let visible = rect.intersection(canvas.display.rect)
+            let width = min(visible.width, max(140, label.width + 30))
+            let height = ceil(mark.fontSize * 1.4) + 6
+            field.frame = CGRect(
+                x: max(visible.minX, min(visible.maxX - width, p.x - width / 2)) - canvas.display.rect.minX,
+                y: max(visible.minY, min(visible.maxY - height, p.y - height / 2)) - canvas.display.rect.minY,
+                width: width, height: height)
+            field.isBezeled = true
+            field.bezelStyle = .roundedBezel
+            field.drawsBackground = true
+            field.alignment = .center
+            field.textColor = .textColor
+            field.focusRingType = .default
+        }
         self.field = field
         typing = mark
         canvas.addSubview(field)
@@ -241,7 +269,10 @@ import UniformTypeIdentifiers
         typing = nil
         field.removeFromSuperview()
         tool = .select
-        if !cancel, !mark.text.isEmpty {
+        if !cancel, mark.tool == .arrow {
+            if mark.text.isEmpty { mark.labelFraction = 0.5 }
+            put(mark)
+        } else if !cancel, !mark.text.isEmpty {
             put(mark)
         } else if !cancel, mark.id == art?.selection {
             deleteSelection()
@@ -331,6 +362,7 @@ import UniformTypeIdentifiers
             case "v": pick(.select)
             case "r": pick(.box)
             case "a": pick(.arrow)
+            case "l": pick(.arrow, withTip: false)
             case "p": pick(.pen)
             case "t": pick(.text)
             case "\r", "\u{3}": output(save: false)

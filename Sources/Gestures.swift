@@ -4,7 +4,7 @@ struct Gesture {
     enum Action {
         case frame
         case resize(Int)
-        case pan, move
+        case pan, move, bend, label
         case corner(Int)
         case endpoint(Int)
         case draw
@@ -27,6 +27,7 @@ extension Session {
 
     enum Control {
         case port(Side)
+        case bend
         case corner(Int)
         case endpoint(Int)
     }
@@ -44,6 +45,7 @@ extension Session {
             }
         } else if mark.tool == .arrow {
             for i in mark.points.indices where mark.points[i].distance(to: p) <= 8 { return .endpoint(i) }
+            if mark.hitsBend(p) { return .bend }
         }
         return nil
     }
@@ -55,6 +57,16 @@ extension Session {
             commitText()
             return
         }
+        if clicks == 2, tool == .select, let current = art,
+            var hit = current.hit(p), hit.tool == .arrow || hit.tool == .text
+        {
+            art?.selection = hit.id
+            if hit.tool == .arrow && hit.text.isEmpty {
+                hit.labelFraction = LineRoute(hit).fraction(near: p)
+            }
+            startText(hit)
+            return
+        }
         let action: Gesture.Action
         if let control = control(at: p), let mark = art?.selected {
             switch control {
@@ -64,6 +76,7 @@ extension Session {
                     tool: .arrow, color: mark.color, width: width, fontSize: fontSize,
                     points: [start, start], arrowStyle: arrowStyle, start: Connection(id: mark.id, side: side))
                 action = .draw
+            case .bend: action = .bend
             case .corner(let i): action = .corner(i)
             case .endpoint(let i): action = .endpoint(i)
             }
@@ -74,11 +87,7 @@ extension Session {
             if tool == .select {
                 let hit = current.hit(p)
                 art?.selection = hit?.id
-                if clicks == 2, let hit, hit.tool == .text {
-                    startText(hit)
-                    return
-                }
-                action = hit == nil ? .pan : .move
+                if let hit { action = hit.labelRect.contains(p) ? .label : .move } else { action = .pan }
             } else {
                 var mark = Mark(
                     tool: tool, color: color, width: tool == .text ? borderWidth : width,
@@ -90,6 +99,7 @@ extension Session {
                 }
                 if tool == .arrow {
                     mark.arrowStyle = arrowStyle
+                    mark.showsTip = showsTip
                     mark.start = current.connection(near: p, excluding: nil)
                     mark.points = [current.resolve(mark.start) ?? p, p]
                 }
@@ -107,7 +117,7 @@ extension Session {
         redraw()
     }
 
-    func drag(to point: CGPoint) {
+    func drag(to point: CGPoint, shift: Bool = false) {
         guard let gesture else { return }
         pointer = point
         let a = gesture.origin
@@ -124,9 +134,20 @@ extension Session {
             let dx = max(limit.minX - r.minX, min(limit.maxX - r.maxX, p.x - a.x))
             let dy = max(limit.minY - r.minY, min(limit.maxY - r.maxY, p.y - a.y))
             art?.rect = r.offsetBy(dx: dx, dy: dy)
-        case .move, .corner, .endpoint:
+        case .move, .corner, .endpoint, .bend, .label:
             guard let previous, var mark = previous.selected else { return }
             switch gesture.action {
+            case .bend:
+                let axis = LineRoute(mark).axis
+                if axis != .y { mark.bend.width += constrained.x - a.x }
+                if axis != .x { mark.bend.height += constrained.y - a.y }
+            case .label:
+                if a.distance(to: p) >= 2 {
+                    let route = LineRoute(mark)
+                    let origin = route.point(at: mark.labelFraction)
+                    mark.labelFraction = route.fraction(
+                        near: CGPoint(x: origin.x + p.x - a.x, y: origin.y + p.y - a.y))
+                }
             case .move:
                 mark.move(dx: p.x - a.x, dy: p.y - a.y, within: previous.rect)
             case .corner(let i):
@@ -136,7 +157,9 @@ extension Session {
                 if r.width >= 3, r.height >= 3 { mark.points = [r.origin, CGPoint(x: r.maxX, y: r.maxY)] }
             case .endpoint(let i):
                 if a.distance(to: p) >= 2 {
-                    setEnd(i, on: &mark, at: constrained, in: previous)
+                    let original = mark
+                    setEnd(i, on: &mark, at: constrained, in: previous, shift: shift)
+                    if mark.points[0].distance(to: mark.points[1]) < 5 { mark = original }
                 }
             default: break
             }
@@ -146,7 +169,7 @@ extension Session {
             if draft?.tool == .pen {
                 if draft?.points.last != constrained { draft?.points.append(constrained) }
             } else if var arrow = draft, arrow.tool == .arrow {
-                setEnd(1, on: &arrow, at: constrained, in: previous)
+                setEnd(1, on: &arrow, at: constrained, in: previous, shift: shift)
                 draft = arrow
             } else {
                 draft?.points = [a, constrained]
@@ -155,15 +178,16 @@ extension Session {
         redraw()
     }
 
-    private func setEnd(_ i: Int, on arrow: inout Mark, at p: CGPoint, in art: Artwork) {
+    private func setEnd(_ i: Int, on arrow: inout Mark, at p: CGPoint, in art: Artwork, shift: Bool) {
         let link = art.connection(near: p, excluding: i == 0 ? arrow.end?.id : arrow.start?.id)
         if i == 0 { arrow.start = link } else { arrow.end = link }
-        arrow.points[i] = art.resolve(link) ?? p
+        let snap = shift && arrow.arrowStyle == .straight
+        arrow.points[i] = art.resolve(link) ?? (snap ? p.snapped45(from: arrow.points[1 - i], in: art.rect) : p)
     }
 
-    func up(at p: CGPoint) {
+    func up(at p: CGPoint, shift: Bool = false) {
         guard let gesture else { return }
-        drag(to: p)
+        drag(to: p, shift: shift)
         self.gesture = nil
         let before = gesture.original
         if let draft {

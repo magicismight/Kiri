@@ -7,6 +7,7 @@ enum Format {
     case border(NSColor?)
     case borderWidth(CGFloat)
     case arrow(ArrowStyle)
+    case tip(Bool)
 }
 
 extension Session {
@@ -20,7 +21,10 @@ extension Session {
             case .borderWidth(let value):
                 mark.width = value
                 if mark.border == nil { mark.border = mark.color }
-            case .arrow(let style): mark.arrowStyle = style
+            case .arrow(let style):
+                if mark.arrowStyle != style { mark.bend = .zero }
+                mark.arrowStyle = style
+            case .tip(let enabled): mark.showsTip = enabled
             }
             put(mark)
         } else {
@@ -33,6 +37,7 @@ extension Session {
                 borderWidth = value
                 if border == nil { border = color }
             case .arrow(let style): arrowStyle = style
+            case .tip(let enabled): showsTip = enabled
             }
             bar.update()
         }
@@ -77,7 +82,10 @@ extension Session {
             add(.size, "textformat.size", "字号")
         } else {
             add(.width, "lineweight", "线条粗细")
-            if tool == .arrow { add(.style, "arrow.right", "箭头样式") }
+            if tool == .arrow {
+                add(.style, "arrow.right", "线型和箭头")
+                add(.size, "textformat.size", "线段文字字号")
+            }
             if tool == .select { add(.size, "textformat.size", "字号") }
         }
         divider()
@@ -139,6 +147,9 @@ extension Session {
                 : action == .copy ? NSColor.controlAccentColor : NSColor.clear).cgColor
             b.contentTintColor = action == .copy ? .white : selected ? .controlAccentColor : .labelColor
             switch action {
+            case .tool(.arrow):
+                let symbol = s.tool == .arrow && !s.showsTip ? "line.diagonal" : Tool.arrow.rawValue
+                b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: Tool.arrow.hint)
             case .color: b.contentTintColor = mark?.color ?? s.color
             case .border:
                 if let c = mark == nil ? s.border : mark?.border {
@@ -146,7 +157,8 @@ extension Session {
                 }
             case .style:
                 let style = mark?.arrowStyle ?? s.arrowStyle
-                b.image = NSImage(systemSymbolName: style.symbol, accessibilityDescription: style.rawValue)
+                let symbol = (mark?.showsTip ?? s.showsTip) ? style.symbol : "line.diagonal"
+                b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: style.rawValue)
             case .undo: b.isEnabled = !s.past.isEmpty || s.typing != nil
             case .redo: b.isEnabled = !s.future.isEmpty
             case .clear: b.isEnabled = !(s.art?.marks.isEmpty ?? true) || s.typing != nil
@@ -227,6 +239,9 @@ extension Session {
                 item("\(Int(size)) pt", .fontSize(size), size == (mark?.fontSize ?? s.fontSize), in: menu)
             }
         case .style:
+            let tip = mark?.showsTip ?? s.showsTip
+            item(tip ? "移除箭头" : "添加箭头", .tip(!tip), false, in: menu)
+            menu.addItem(.separator())
             for style in ArrowStyle.allCases {
                 item(
                     style.rawValue, .arrow(style), style == (mark?.arrowStyle ?? s.arrowStyle),

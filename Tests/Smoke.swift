@@ -84,7 +84,7 @@ import AppKit
             }
         }
         print(
-            "Passed crop, placement, 2× export, stitched displays, resize, undo/redo, native views, mark editing and connectors"
+            "Passed crop, placement, 2× export, stitched displays, resize, undo/redo, native views, mark editing, connectors, line adjustments and labels"
         )
     }
     @MainActor static func permissionFlow() async throws {
@@ -172,6 +172,26 @@ import AppKit
         let arrow = s.art!.selected!
         let mid = CGPoint(x: (arrow.points[0].x + target.x) / 2, y: (arrow.points[0].y + target.y) / 2)
         precondition(arrow.contains(mid))
+        let inner = CGPoint(x: mid.x, y: mid.y + 15)
+        drag(inner, CGPoint(x: inner.x + 36, y: inner.y + 10))
+        let bent = s.art!.selected!
+        precondition(bent.bend == CGSize(width: 36, height: 0) && bent.points == arrow.points)
+        precondition(bent.start == arrow.start && bent.end == arrow.end)
+        s.undo()
+        precondition(s.art!.selected == arrow)
+        s.down(at: mid, clicks: 2)
+        enter("连接")
+        let connected = s.art!.selected!
+        precondition(connected.start == arrow.start && connected.end == arrow.end)
+        precondition(!connected.labelRect.contains(connected.bendControl!))
+        let boxCenter = CGPoint(x: box.bounds.midX, y: box.bounds.midY)
+        drag(boxCenter, CGPoint(x: boxCenter.x + 32, y: boxCenter.y))
+        let followed = s.art!.marks.last!
+        precondition(followed.labelRect != connected.labelRect && followed.end == connected.end)
+        s.undo()
+        precondition(s.art!.marks.last == connected)
+        s.undo()
+        precondition(s.art!.selected == arrow)
         s.apply(.arrow(.curve))
         precondition(s.art!.selected!.contains(mid))
         s.undo()
@@ -207,6 +227,112 @@ import AppKit
         precondition(s.art!.selected?.tool == .pen && s.tool == .select)
         s.apply(.width(8))
         precondition(s.art!.selected?.width == 8 && s.art!.marks.first == box)
+
+        s.select(frame)
+        func press(_ key: String, _ code: UInt16) {
+            let e = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: 0, context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false,
+                keyCode: code)!
+            precondition(s.key(e))
+        }
+        press("l", 37)
+        let start = CGPoint(x: -625, y: 95)
+        let end = CGPoint(x: -215, y: 235)
+        drag(start, end)
+        let plain = s.art!.selected!
+        precondition(!plain.showsTip && s.tool == .select)
+        let at = LineRoute(plain).point(at: 0.3)
+        s.pick(.select)
+        drag(at, at)
+        s.down(at: at, clicks: 2)
+        precondition(s.typing?.id == plain.id && s.field?.alignment == .center)
+        enter("说明")
+        let labeled = s.art!.selected!
+        precondition(labeled.id == plain.id && labeled.text == "说明" && s.art!.marks.count == 1)
+        precondition(labeled.labelRect.contains(at) && abs(labeled.labelFraction - 0.3) < 0.001)
+        precondition(s.art!.hit(labeled.labelRect.origin)?.id == plain.id)
+        s.undo()
+        precondition(s.art!.selected == plain)
+        s.redo()
+        precondition(s.art!.selected == labeled)
+        s.apply(.tip(true))
+        s.apply(.fontSize(18))
+        let withTip = s.art!.selected!
+        precondition(withTip.showsTip && withTip.text == "说明" && withTip.fontSize == 18)
+        drag(at, LineRoute(withTip).point(at: 0.7))
+        let movedText = s.art!.selected!
+        precondition(abs(movedText.labelFraction - 0.7) < 0.001 && movedText.points == plain.points)
+        drag(at, CGPoint(x: at.x + 10, y: at.y + 10))
+        let movedLine = s.art!.selected!
+        precondition(movedLine.labelRect == movedText.labelRect.offsetBy(dx: 10, dy: 10))
+        s.undo()
+        drag(end, start)
+        precondition(s.art!.selected == movedText)
+        let newEnd = CGPoint(x: -185, y: 245)
+        drag(end, newEnd)
+        let extended = s.art!.selected!
+        precondition(extended.points == [start, newEnd] && extended.labelFraction == movedText.labelFraction)
+        precondition(extended.labelRect.contains(LineRoute(extended).point(at: 0.7)))
+        s.apply(.arrow(.elbow))
+        let elbow = s.art!.selected!
+        let handle = elbow.bendControl!
+        drag(handle, CGPoint(x: handle.x + 40, y: handle.y))
+        precondition(s.art!.selected!.bend.width == 40 && s.art!.selected!.points == extended.points)
+        s.apply(.arrow(.curve))
+        let curve = s.art!.selected!
+        precondition(curve.bend == .zero)
+        let control = curve.bendControl!
+        let adjusted = CGPoint(x: control.x - 12, y: control.y - 43)
+        drag(control, adjusted)
+        let curved = s.art!.selected!
+        precondition(curved.bendControl!.distance(to: adjusted) < 0.01 && curved.points == extended.points)
+        precondition(curved.contains(adjusted) && curved.text == "说明")
+        s.undo()
+        precondition(s.art!.selected == curve)
+        s.redo()
+        let textPoint = LineRoute(curved).point(at: curved.labelFraction)
+        s.down(at: textPoint, clicks: 2)
+        press("\u{1b}", 53)
+        precondition(s.field == nil && s.art!.selected == curved)
+        s.down(at: textPoint, clicks: 2)
+        enter("新文字")
+        precondition(s.art!.selected!.text == "新文字" && s.art!.marks.count == 1)
+        let withLabel = s.art!.render(s.screens, window: nil)!
+        s.down(at: textPoint, clicks: 2)
+        enter("")
+        precondition(s.art!.selected!.text.isEmpty && s.art!.selected!.id == plain.id)
+        let withoutLabel = s.art!.render(s.screens, window: nil)!
+        precondition(withLabel.dataProvider!.data! as Data != withoutLabel.dataProvider!.data! as Data)
+        s.undo()
+        precondition(s.art!.selected!.text == "新文字")
+        press("a", 0)
+        precondition(s.showsTip)
+        s.select(frame)
+        press("l", 37)
+        s.down(at: start)
+        s.up(at: CGPoint(x: -400, y: 126), shift: true)
+        let horizontal = s.art!.selected!
+        precondition(horizontal.points[1] == CGPoint(x: -400, y: start.y))
+        s.down(at: horizontal.points[1])
+        s.up(at: CGPoint(x: -488, y: 237), shift: true)
+        let diagonal = s.art!.selected!.points[1]
+        precondition(diagonal.x - start.x == diagonal.y - start.y)
+        s.down(at: diagonal)
+        s.up(at: CGPoint(x: start.x + 3, y: start.y + 23), shift: true)
+        let vertical = s.art!.selected!
+        precondition(vertical.points[1].x == start.x)
+        s.down(at: LineRoute(vertical).point(at: 0.5), clicks: 2)
+        enter("短线")
+        let short = s.art!.selected!
+        precondition(!short.points.contains(where: short.labelRect.contains))
+        var edge = short
+        edge.points = [
+            CGPoint(x: frame.minX + 5, y: frame.minY + 8), CGPoint(x: frame.minX + 31, y: frame.minY + 8),
+        ]
+        s.put(edge)
+        let placed = s.art!.selected!
+        precondition(frame.contains(placed.labelRect) && placed.labelRect.minY > edge.points[0].y)
     }
 
 }
