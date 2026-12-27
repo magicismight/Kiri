@@ -1,30 +1,18 @@
 ---
 name: install-kiri
-description: Install, update, or verify the Kiri screenshot app, its CLI, and its local agent skills on macOS.
+description: Install, update, or verify Kiri on macOS, including its CLI and the local skills for Codex and Claude Code.
 ---
 
 # Install Kiri
 
-Requires Apple silicon, macOS 26 or later, and the macOS 26 SDK with Swift 6.
+Use the requested revision of `magicismight/Kiri`. If needed, run `gh repo clone magicismight/Kiri` or clone the GitHub URL with Git. If access fails, report the repository access requirement. Preserve local edits when updating.
 
-Use a checkout of `magicismight/Kiri` at the requested revision. If needed, clone it with `gh repo clone magicismight/Kiri`. For updates, preserve local edits and use a fast-forward or a separate checkout.
+Run from the checkout root as the signed-in Mac user. A source build needs Apple silicon, macOS 26+, Swift 6 and the macOS 26 SDK or newer. Check `xcrun --sdk macosx --show-sdk-version` if the toolchain is missing or outdated.
 
-Run from the repository root in the logged-in user's session.
+For installation or update, run `./test.sh && ./install.sh`. For verification alone, run `./install.sh --verify`. Installation already includes verification. The installer needs access to the user’s Applications folder, login Keychain, LaunchAgents, CLI and skill directories. Use the client's permission flow if sandboxed.
 
-```sh
-./test.sh
-./install.sh
-```
+The installer checks the signed app, version, launch agent and both skill folders under `~/.agents/skills` and `~/.claude/skills` (or `$CLAUDE_CONFIG_DIR/skills`). It prints the local service status. Preserve conflicting files. For an active capture, wait until it closes. Reuse the existing signing identity and let the user handle any Keychain prompt.
 
-Stop on failure. The installer signs the app, installs it in `~/Applications`, starts its per-user LaunchAgent and links the CLI and both skills. If Kiri has an active capture, let the user finish it before retrying. Reuse the existing signing identity to preserve screen access. If Keychain prompts, the user approves `codesign` in macOS.
+Report app installation separately from live capture readiness. If `screenCapture` is false, open Kiri so the user can enable **Screen & System Audio Recording** and reopen it if prompted. Respect a disabled `agentEnabled` setting. Recheck with `./install.sh --verify`.
 
-```sh
-app="$HOME/Applications/Kiri.app"
-codesign --verify --strict "$app"
-launchctl print "gui/$(id -u)/io.github.magicismight.Kiri" | grep 'state = running'
-"$HOME/.local/bin/kiri" status
-```
-
-Verify the reported version matches `Resources/Info.plist` and that both `~/.agents/skills/{install-kiri,kiri-screenshot}/SKILL.md` files are readable. If the installer reports a name conflict, preserve the existing file and use the bundled command at `$app/Contents/MacOS/Kiri`.
-
-If the app needs access, open Kiri and let the user drag it into **Screen & System Audio Recording**, enable it and reopen if prompted. Live captures use the installed app’s screen access. Report the installed version and any remaining user action. A fresh agent session may be needed to discover the skills.
+If a client is available, check for `install-kiri` and `kiri-screenshot` in a fresh session outside the checkout. Report any discovery checks you could not run.

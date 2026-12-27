@@ -5,6 +5,33 @@ label=io.github.magicismight.Kiri
 app="$HOME/Applications/Kiri.app"
 agent="$HOME/Library/LaunchAgents/$label.plist"
 domain="gui/$(id -u)"
+verify_installation() {
+    codesign --verify --strict "$app"
+    for key in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion; do
+        if [[ "$(plutil -extract "$key" raw Resources/Info.plist)" != "$(plutil -extract "$key" raw "$app/Contents/Info.plist")" ]]; then
+            echo "Installed $key does not match this checkout." >&2
+            exit 1
+        fi
+    done
+    /bin/bash Resources/links.sh verify
+    # bootstrap can return while the job is still in xpcproxy.
+    for attempt in {1..40}; do
+        if launchctl print "$domain/$label" 2>/dev/null | grep -q 'state = running'; then
+            "$app/Contents/MacOS/Kiri" status
+            return
+        fi
+        sleep 0.25
+    done
+    echo "The Kiri login agent did not start. Check launchctl print $domain/$label." >&2
+    exit 1
+}
+
+case "${1:-}" in
+    --verify) verify_installation; exit 0 ;;
+    ""|--built) ;;
+    *) echo "Usage: ./install.sh [--built|--verify]" >&2; exit 2 ;;
+esac
+
 if [[ -e "$app" && "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" != "$label" ]]; then
     echo "Another application already exists at $app." >&2
     exit 1
@@ -13,8 +40,12 @@ if [[ -e "$agent" && "$(plutil -extract Label raw "$agent")" != "$label" ]]; the
     echo "Another login agent already exists at $agent." >&2
     exit 1
 fi
+/bin/bash Resources/links.sh check
 if [[ "${1:-}" != --built ]]; then ./build.sh; fi
 codesign --verify --strict .build/Kiri.app
+for skill in install-kiri kiri-screenshot; do
+    cmp ".agents/skills/$skill/SKILL.md" ".build/Kiri.app/Contents/Resources/Skills/$skill/SKILL.md"
+done
 mkdir -p "$HOME/Applications" "$HOME/Library/LaunchAgents"
 if [[ -d "$app" ]]; then xcrun swift Resources/Stop.swift "$app"; fi
 if launchctl print "$domain/$label" >/dev/null 2>&1; then
@@ -34,22 +65,5 @@ plutil -insert KeepAlive.SuccessfulExit -bool false "$agent"
 plutil -insert LimitLoadToSessionType -string Aqua "$agent"
 plutil -lint "$agent"
 launchctl bootstrap "$domain" "$agent"
-
-# Stable links track updates to the signed bundle and survive removal of the checkout.
-link_kiri_component() {
-    local source="$1" destination="$2"
-    if [[ -L "$destination" && "$(readlink "$destination")" == "$source" ]]; then
-        return
-    fi
-    if [[ -e "$destination" || -L "$destination" ]]; then
-        echo "Kept existing $destination. Kiri's copy is at $source." >&2
-        return
-    fi
-    mkdir -p "$(dirname "$destination")"
-    ln -s "$source" "$destination"
-}
-
-link_kiri_component "$app/Contents/MacOS/Kiri" "$HOME/.local/bin/kiri"
-for skill in install-kiri kiri-screenshot; do
-    link_kiri_component "$app/Contents/Resources/Skills/$skill/SKILL.md" "$HOME/.agents/skills/$skill/SKILL.md"
-done
+/bin/bash Resources/links.sh install
+verify_installation
