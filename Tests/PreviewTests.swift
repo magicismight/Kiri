@@ -25,7 +25,7 @@ extension Smoke {
             try? FileManager.default.removeItem(at: dir)
         }
         let source = dir.appendingPathComponent("input.png")
-        try FileManager.default.copyItem(at: URL(fileURLWithPath: "site/frame.png"), to: source)
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: "docs/frame.png"), to: source)
         let original = try Data(contentsOf: source)
         let target = dir.appendingPathComponent("output.png")
         let viewport = CGRect(x: 55, y: 60, width: 754, height: 517)

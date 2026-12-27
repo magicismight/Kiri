@@ -2,7 +2,7 @@ import AppKit
 
 extension Smoke {
     @MainActor static func exerciseSnapshotEditor(board: NSPasteboard) throws {
-        let image = try AgentCLI.readPNG(URL(fileURLWithPath: "site/frame.png")).image
+        let image = try AgentCLI.readPNG(URL(fileURLWithPath: "docs/frame.png")).image
         let left = Display(rect: CGRect(x: -320, y: -40, width: 320, height: 320), scale: 2, image: image)
         let right = Display(rect: CGRect(x: 0, y: 0, width: 320, height: 320), scale: 2, image: image)
         let s = Session([left, right])

@@ -11,7 +11,7 @@ extension Smoke {
         let annotated = dir.appendingPathComponent("review.png")
         let next = dir.appendingPathComponent("review annotated.png")
         let final = dir.appendingPathComponent("final.png")
-        let input = try AgentCLI.readPNG(URL(fileURLWithPath: "site/frame.png"))
+        let input = try AgentCLI.readPNG(URL(fileURLWithPath: "docs/frame.png"))
         try await PNG.write(input.image, to: original)
         let initial = try Data(contentsOf: original)
         let first = try await AgentCLI.execute([

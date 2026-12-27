@@ -4,10 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kiri — Screenshots for people and AI agents</title>
-<meta name="description" content="Capture and annotate the same screenshot with a native macOS editor or a local CLI for AI agents.">
+<meta name="description" content="Kiri is an open-source macOS screenshot app. You and your agent can take turns marking up the same image, even after the screen changes.">
 <meta name="keywords" content="Kiri, macOS screenshots, annotations, Agent-Friendly App Guidelines, agent-friendly UI, computer use, AI agents, agent skills, screenshot CLI, human-agent interaction">
 <meta property="og:title" content="Kiri — Point to the same thing.">
-<meta property="og:description" content="One screenshot for people and AI agents. Draw by hand or use the Kiri CLI.">
+<meta property="og:description" content="Capture once on your Mac. Take turns marking up the same screenshot with your agent.">
+<link rel="canonical" href="https://magicismight.github.io/Kiri/">
+<meta property="og:url" content="https://magicismight.github.io/Kiri/">
+<meta property="og:image" content="https://magicismight.github.io/Kiri/editor.png">
+<meta property="og:image:alt" content="Kiri editor">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" type="image/png" href="./icon.png">
 <style>
@@ -28,6 +32,9 @@ h1, h2 { font-weight: 600; text-wrap: balance; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 header { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+header nav { display: flex; gap: clamp(14px, 4vw, 28px); }
+header .source { color: var(--ink); text-decoration: none; }
+header .source:hover { text-decoration: underline; }
 .brand { display: flex; align-items: center; gap: 12px; font-size: 1.375rem; font-weight: 600; letter-spacing: -.02em; }
 .brand img { display: block; }
 header a { padding: 10px 0; color: var(--cobalt); font-weight: 600; text-underline-offset: .3em; text-decoration-thickness: 2px; }
@@ -141,12 +148,15 @@ kbd { display: grid; place-items: center; width: 56px; height: 56px; border: 2px
 <div class="page">
   <header>
     <p class="brand"><img src="./icon.png" alt="" width="44" height="44">Kiri</p>
-    <a href="#install">Get Kiri</a>
+    <nav aria-label="Main">
+      <a class="source" href="https://github.com/magicismight/Kiri">GitHub</a>
+      <a href="#install">Get Kiri</a>
+    </nav>
   </header>
   <main>
     <div class="hero" id="hero" data-by="hand">
       <h1>Point to the<br>same thing.</h1>
-      <p class="lede">Kiri is a Mac screenshot tool for people and AI agents. Draw by hand or use a command on the same image.</p>
+      <p class="lede">Kiri is an open-source Mac screenshot app. You and your agent can take turns marking up the same image.</p>
       <figure>
         <div class="stage crop" id="stage">
           <svg role="img" aria-label="Thirty moon phases in a ring, each one lit on the side facing the center. One is lit on the outer side, and an orange arrow labeled This one points to it.">
@@ -194,7 +204,7 @@ kbd { display: grid; place-items: center; width: 56px; height: 56px; border: 2px
       <div>
         <div class="prompt crop" id="card"><p id="prompt">Install Kiri from <span>https://<wbr>github.com/<wbr>magicismight/<wbr>Kiri</span> on my Mac. Follow <span>.agents/<wbr>skills/<wbr>install-kiri/<wbr>SKILL.md</span> in the repo and verify the app and skills for Codex and Claude Code.</p></div>
         <div class="send"><button class="btn solid" id="copy" type="button">Copy install prompt</button><p id="told" role="status">Paste into your coding agent.</p></div>
-        <p class="needs">Apple silicon · macOS 26+ · macOS 26 SDK or newer · Repository access required</p>
+        <p class="needs">Apple silicon · macOS 26+ · macOS 26 SDK or newer</p>
       </div>
     </section>
   </main>
