@@ -10,4 +10,4 @@ Capture a menu with **⌃⌘A**. Double-click to copy the selection and open the
 
 Save the PNG and ask your agent to highlight a command. Kiri keeps the original and returns a new image you can open with **Open Image…**. Saved marks are part of the image.
 
-Kiri follows the Agent-Friendly App Guidelines. [MIT license](LICENSE).
+Kiri follows the [Agent-Friendly App Guidelines](https://github.com/magicismight/agent-friendly-app-guidelines). [MIT license](LICENSE).
