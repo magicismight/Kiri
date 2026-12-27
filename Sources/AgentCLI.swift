@@ -58,12 +58,14 @@ struct AgentError: Error {
         }
     }
 
-    static var version: String {
+    private static var appBundle: Bundle {
         let file = Bundle.main.executableURL?.resolvingSymlinksInPath()
         let root = file?.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let bundle = root.flatMap { Bundle(url: $0) } ?? .main
-        return bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+        return root.flatMap { Bundle(url: $0) } ?? .main
     }
+
+    static var version: String { appBundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev" }
+    static var build: String { appBundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "dev" }
 
     static var schema: Object {
         let output = ["path": "absolute PNG path", "width": "pixels", "height": "pixels", "marks": "count"]
@@ -75,7 +77,10 @@ struct AgentError: Error {
             "name": "kiri", "version": version, "schemaVersion": 1, "format": "json",
             "commands": [
                 "status": [
-                    "result": ["version": "string", "screenCapture": "boolean", "agentEnabled": "boolean"]
+                    "result": [
+                        "version": "string", "build": "string", "screenCapture": "boolean", "agentEnabled": "boolean",
+                        "shortcut": "string", "shortcutRegistered": "boolean",
+                    ]
                 ],
                 "displays": ["result": ["displays": ["id", "primary", "frame", "scale"]]],
                 "windows": [
@@ -230,7 +235,11 @@ struct AgentError: Error {
         switch request {
         case .status:
             return (
-                ["version": version, "screenCapture": CGPreflightScreenCaptureAccess(), "agentEnabled": enabled],
+                [
+                    "version": version, "build": build,
+                    "screenCapture": CGPreflightScreenCaptureAccess(), "agentEnabled": enabled,
+                    "shortcut": App.shared.shortcut.name, "shortcutRegistered": App.shared.hotkey != nil,
+                ],
                 nil
             )
         case .windows(let filter):

@@ -5,14 +5,19 @@ description: Install, update, or verify Kiri on macOS, including its CLI and the
 
 # Install Kiri
 
-Use the requested revision of `magicismight/Kiri`. If needed, run `gh repo clone magicismight/Kiri` or clone the GitHub URL with Git. If access fails, report the repository access requirement. Preserve local edits when updating.
+Use the requested revision of [magicismight/Kiri](https://github.com/magicismight/Kiri). Clone the public HTTPS URL with Git in a fresh directory if needed. Preserve local edits when updating.
 
-Run from the checkout root as the signed-in Mac user. A source build needs Apple silicon, macOS 26+, Swift 6 and the macOS 26 SDK or newer. Check `xcrun --sdk macosx --show-sdk-version` if the toolchain is missing or outdated.
+## Install
 
-For installation or update, run `./test.sh && ./install.sh`. For verification alone, run `./install.sh --verify`. Installation already includes verification. The installer needs access to the user’s Applications folder, login Keychain, LaunchAgents, CLI and skill directories. Use the client's permission flow if sandboxed.
+Run `./install.sh` once from the checkout as the signed-in Mac user. It checks prerequisites, tests, builds, signs, registers and verifies Kiri. A matching installation reuses the running app. For inspection only, use `./install.sh --check`. For verification only, use `./install.sh --verify`.
 
-The installer checks the signed app, version, launch agent and both skill folders under `~/.agents/skills` and `~/.claude/skills` (or `$CLAUDE_CONFIG_DIR/skills`). It prints the local service status. Preserve conflicting files. For an active capture, wait until it closes. Reuse the existing signing identity and let the user handle any Keychain prompt.
+Use the client’s approval flow for the installer if sandboxed. It needs access to the user’s Applications folder, login Keychain, LaunchAgents, CLI and skill directories, and local XPC. Reuse the local signing identity. Let the person handle any Keychain prompt. Preserve conflicting files and wait for an active capture to finish.
 
-Report app installation separately from live capture readiness. If `screenCapture` is false, open Kiri so the user can enable **Screen & System Audio Recording** and reopen it if prompted. Respect a disabled `agentEnabled` setting. Recheck with `./install.sh --verify`.
+Apple silicon and macOS 26+ are required. The installer selects a compatible Xcode or Command Line Tools for this build. If Git or developer tools are missing, start `xcode-select --install` when authorized and leave Apple’s confirmation to the person. For `toolchain_required`, check for an update with Swift 6 and the macOS 26 SDK or newer. Retry after setup.
 
-If a client is available, check for `install-kiri` and `kiri-screenshot` in a fresh session outside the checkout. Report any discovery checks you could not run.
+## Read the receipt
+
+- Report `installation`, version, build and `ready`. Use the returned `cli` path even if the shell cannot find `kiri`. PNG annotation works without screen access.
+- For `screen_capture_permission`, bring Kiri forward and let the person enable it in **Screen & System Audio Recording**. Reopen if prompted. Respect `agent_capture_disabled`. For `shortcut_unavailable`, show Kiri’s shortcut settings and leave the choice to the person.
+- After a grant or a client sandbox error such as `service_unavailable`, run `./install.sh --verify` with local XPC access. Avoid reinstalling to fix a permission.
+- Check `install-kiri` and `kiri-screenshot` in available clients from a fresh session outside the checkout. Both directories are linked under `~/.agents/skills` and `~/.claude/skills` (or `$CLAUDE_CONFIG_DIR/skills`). Distinguish registration from confirmed client discovery.

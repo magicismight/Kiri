@@ -3,7 +3,7 @@ import Foundation
 extension AgentCLI {
     // Help is entirely local. Resolve it before opening files, consuming stdin or contacting the capture agent.
     private static let actions = [
-        "status": "Check screen access and agent settings.",
+        "status": "Check the running build, screen access, agent settings and shortcut.",
         "displays": "List display IDs, bounds and scales.",
         "windows": "Find a window by app name.",
         "capture": "Capture a window or region.",

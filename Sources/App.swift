@@ -109,7 +109,12 @@ import ScreenCaptureKit
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        showPreferences()
+        if session != nil || busy { return false }
+        if hotkey != nil && !captured && !CGPreflightScreenCaptureAccess() {
+            requestAccess()
+        } else {
+            showPreferences()
+        }
         return false
     }
 

@@ -53,3 +53,22 @@ if links install 2>/dev/null; then exit 1; fi
 [[ "$(cat "$dir/SKILL.md")" == "User skill" ]]
 
 echo "Passed skill registration, repeat installation, migration and conflict preservation"
+
+# A successful install can still have an unavailable capability.
+source Resources/setup.sh
+check_ready() {
+    local status receipt
+    status="{\"ok\":true,\"screenCapture\":$1,\"agentEnabled\":$2,\"shortcutRegistered\":$3}"
+    receipt=$(kiri_receipt "$status" installed "$app" "$app/MacOS/Kiri")
+    [[ "$(printf '%s' "$receipt" | plutil -extract ready.annotate raw -)" == true ]]
+    [[ "$(printf '%s' "$receipt" | plutil -extract ready.agentCapture raw -)" == "$4" ]]
+    [[ "$(printf '%s' "$receipt" | plutil -extract ready.shortcut raw -)" == "$5" ]]
+    [[ "$(printf '%s' "$receipt" | plutil -extract attention raw -)" == "$6" ]]
+    [[ "$(printf '%s' "$receipt" | plutil -extract cli raw -)" == "$app/MacOS/Kiri" ]]
+}
+check_ready true  true  true  true  true  0
+check_ready false true  true  false false 1
+check_ready true  false true  false true  1
+check_ready true  true  false true  false 1
+check_ready false false false false false 3
+echo "Passed installation receipts for missing permission, disabled agents and shortcut conflicts"
