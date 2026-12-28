@@ -28,7 +28,7 @@ For a pixelated effect, press **M** and brush over an area. Hold **Shift** for a
 
 ## Open a screenshot from an agent
 
-Choose **Edit in Kiri** in the agent’s reply on the same Mac. The crop and marks stay editable even if the original window has changed. Copying, dragging or saving a PNG leaves the agent’s document unchanged.
+Edit links work in Kiri 1.8 or later on the same Mac. Choose **Edit in Kiri** in the agent’s reply. The crop and marks stay editable even if the original window has changed. Copying, dragging or saving a PNG leaves the agent’s document unchanged.
 
 Keep the link and the `.kiri` document private. Both reveal the original image, including anything you covered up. Share the exported PNG.
 
@@ -40,6 +40,8 @@ Kiri requires Apple silicon and macOS 26 or later. Open the DMG and drag Kiri to
 
 Kiri follows your Mac’s language preferences. Open Kiri to choose a language, change the capture shortcut or manage **Allow agent screenshots**. Use **•••** beside the shortcut or agent setting to undo or reset it. Only you can restore agent access or grant macOS screen recording permission.
 
-In Kiri 1.8, choose **Check for updates** to check for a newer release. The result stays until you quit Kiri. For a source installation, ask your agent to update the checkout and run the installer again.
+The first launch registers skills for Codex and Claude Code. Agents can annotate existing PNGs and return edit links with the DMG app. Live agent capture also needs the background service from the [source installer](../.agents/skills/install-kiri/SKILL.md).
+
+Choose **Check for updates** to check for a newer release. The result stays until you quit Kiri. For a source installation, ask your agent to update the checkout and run the installer again.
 
 [Install or update with an agent](../.agents/skills/install-kiri/SKILL.md) · [Agent commands and settings](../.agents/skills/kiri-screenshot/SKILL.md)

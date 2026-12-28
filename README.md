@@ -16,7 +16,7 @@
 
 **Edit your agent’s screenshots.** Codex and Claude Code can capture and annotate without opening a window or changing your clipboard. A local **Edit in Kiri** link opens the screenshot with each mark still editable.
 
-Kiri follows the [Agent-Friendly App Guidelines](https://github.com/magicismight/agent-friendly-app-guidelines). Edit links require the [1.8 source build](.agents/skills/install-kiri/SKILL.md).
+Kiri follows the [Agent-Friendly App Guidelines](https://github.com/magicismight/agent-friendly-app-guidelines).
 
 <details>
 <summary>For agents</summary>
