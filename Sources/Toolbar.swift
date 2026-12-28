@@ -17,7 +17,7 @@ extension Session {
         guard let line = art?.hit(point), line.tool == .arrow else { return nil }
         commitText()
         tool = .select
-        art?.selection = line.id
+        art?.selection = .mark(line.id)
         refresh()
         return bar.styleMenu()
     }
@@ -298,7 +298,19 @@ extension LinePattern {
                         accessibilityDescription: Tool.arrow.hint)
                 }
             case .color:
-                let color = mark?.color ?? s.color
+                let color: NSColor
+                if let art = s.art, art.selection == .all, let first = art.marks.first {
+                    guard art.marks.allSatisfy({ $0.color == first.color }) else {
+                        swatchColor = nil
+                        b.image = NSImage(systemSymbolName: "paintpalette", accessibilityDescription: L("Color"))
+                        b.setAccessibilityValue(nil)
+                        b.toolTip = L("Color")
+                        continue
+                    }
+                    color = first.color
+                } else {
+                    color = mark?.color ?? s.color
+                }
                 if color != swatchColor {
                     swatchColor = color
                     b.image = swatch(for: color)
@@ -352,6 +364,7 @@ extension LinePattern {
             L("%@ pt", Int(number).formatted(.number.locale(Locale(identifier: L10n.code))))
         }
         let mark = s.art?.selected
+        let groupMarks = s.art?.selection == .all ? s.art?.marks : nil
         let border = mark == nil ? s.border : mark?.border
         func item(_ title: String, _ value: Format, _ selected: Bool, image: NSImage? = nil, in list: NSMenu)
         {
@@ -360,6 +373,20 @@ extension LinePattern {
             row.representedObject = value
             row.image = image
             row.state = selected ? .on : .off
+            if let groupMarks {
+                func check(_ marks: [Mark], _ matches: (Mark) -> Bool) -> NSControl.StateValue {
+                    guard marks.contains(where: matches) else { return .off }
+                    return marks.allSatisfy(matches) ? .on : .mixed
+                }
+                switch value {
+                case .color(let color): row.state = check(groupMarks) { $0.color == color }
+                case .width(let width):
+                    row.state = check(groupMarks.filter { $0.tool != .text }) { $0.width == width }
+                case .fontSize(let size):
+                    row.state = check(groupMarks.filter { $0.tool == .text || $0.tool == .arrow }) { $0.fontSize == size }
+                default: break
+                }
+            }
         }
         switch action {
         case .format:
@@ -371,6 +398,15 @@ extension LinePattern {
                     ? (mark?.pattern ?? s.pattern).sample
                     : NSImage(systemSymbolName: symbol, accessibilityDescription: title)
                 parent.submenu = nested
+            }
+            if let groupMarks {
+                if groupMarks.contains(where: { $0.tool != .text }) {
+                    group(L("Line width"), .width, "lineweight")
+                }
+                if groupMarks.contains(where: { $0.tool == .text || $0.tool == .arrow }) {
+                    group(L("Text size"), .size, "textformat.size")
+                }
+                break
             }
             if tool == .arrow {
                 group(L("Line style"), .pattern, "line.diagonal")

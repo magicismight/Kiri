@@ -36,7 +36,7 @@ extension Smoke {
         precondition(!covered(line.strokePath, gap) && line.contains(gap))
         s.pick(.select)
         let menu = s.lineMenu(at: gap)!
-        precondition(s.art?.selection == line.id)
+        precondition(s.art?.selection == .mark(line.id))
         choose(.arrowheads(.both), menu: menu)
         let both = s.art!.selected!
         let left = CGPoint(x: a.x + 13, y: a.y + 7)

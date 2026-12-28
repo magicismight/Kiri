@@ -10,6 +10,8 @@ Capture a menu with **⌃⌘A**. Double-click to copy the selection and open the
 
 Switch between **Selection** and **Full image** to zoom without changing the crop.
 
+Press **Control-A** to select all annotations in the capture or preview window. Drag a selected mark or use the arrow keys to move them together. Press **Delete** to remove them or **Esc** to clear the selection.
+
 To export the selection with your latest edits, hold **Drag** next to **Copy** and drop the PNG into Finder or another app. The preview stays open and the clipboard stays unchanged.
 
 Click **Take screenshot** or close the window and use your shortcut anytime. Kiri keeps running in the background. To mark up a saved PNG, reopen Kiri and press **⌘O**. Existing marks in a PNG are part of the image.

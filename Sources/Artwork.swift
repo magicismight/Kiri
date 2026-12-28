@@ -80,14 +80,9 @@ struct Mark: Equatable {
             .contains(point)
     }
 
-    mutating func move(dx: CGFloat, dy: CGFloat, within rect: CGRect) {
-        let r = outerBounds
-        let x = min(max(0, rect.maxX - r.maxX), max(min(0, rect.minX - r.minX), dx))
-        let y = min(max(0, rect.maxY - r.maxY), max(min(0, rect.minY - r.minY), dy))
-        guard x != 0 || y != 0 else { return }
+    mutating func translate(dx x: CGFloat, dy y: CGFloat) {
         points = points.map { CGPoint(x: $0.x + x, y: $0.y + y) }
-        start = nil
-        end = nil
+        if !labelRect.isNull { labelRect = labelRect.offsetBy(dx: x, dy: y) }
     }
 
     func draw(highlighted: Bool = false) {
@@ -125,10 +120,47 @@ struct Mark: Equatable {
 }
 
 struct Artwork: Sendable {
+    enum Selection: Equatable {
+        case mark(UUID)
+        case all
+    }
+
     var rect: CGRect
     var marks: [Mark] = []
-    var selection: UUID?
-    var selected: Mark? { marks.first { $0.id == selection } }
+    var selection: Selection?
+    var selected: Mark? {
+        guard case .mark(let id) = selection else { return nil }
+        return marks.first { $0.id == id }
+    }
+
+    mutating func selectAll() {
+        guard let first = marks.first else { return }
+        selection = marks.count == 1 ? .mark(first.id) : .all
+    }
+
+    mutating func moveSelection(dx: CGFloat, dy: CGFloat) {
+        guard let selection else { return }
+        let bounds: CGRect
+        switch selection {
+        case .mark:
+            guard let mark = selected else { return }
+            bounds = mark.outerBounds
+        case .all:
+            bounds = marks.reduce(CGRect.null) { $0.union($1.outerBounds) }
+        }
+        // Clamp once for the whole selection so annotations keep their relative positions.
+        let x = min(max(0, rect.maxX - bounds.maxX), max(min(0, rect.minX - bounds.minX), dx))
+        let y = min(max(0, rect.maxY - bounds.maxY), max(min(0, rect.minY - bounds.minY), dy))
+        guard x != 0 || y != 0 else { return }
+        if var mark = selected {
+            mark.translate(dx: x, dy: y)
+            mark.start = nil
+            mark.end = nil
+            replace(mark)
+        } else {
+            for i in marks.indices { marks[i].translate(dx: x, dy: y) }
+        }
+    }
 
     func hit(_ p: CGPoint) -> Mark? {
         guard rect.contains(p) else { return nil }
@@ -157,7 +189,7 @@ struct Artwork: Sendable {
         var mark = updated
         if mark.tool == .arrow { mark.layoutLabel(in: rect) }
         if let i = marks.firstIndex(where: { $0.id == mark.id }) { marks[i] = mark } else { marks.append(mark) }
-        selection = mark.id
+        selection = .mark(mark.id)
         if mark.acceptsConnections {
             let bounds = mark.outerBounds
             for i in marks.indices where marks[i].start?.id == mark.id || marks[i].end?.id == mark.id {
@@ -171,14 +203,18 @@ struct Artwork: Sendable {
     }
 
     mutating func deleteSelection() {
-        guard let selection else { return }
-        marks.removeAll { $0.id == selection }
-        for i in marks.indices where marks[i].start?.id == selection || marks[i].end?.id == selection {
-            if marks[i].start?.id == selection { marks[i].start = nil }
-            if marks[i].end?.id == selection { marks[i].end = nil }
+        defer { selection = nil }
+        if selection == .all {
+            marks.removeAll()
+            return
+        }
+        guard case .mark(let id) = selection else { return }
+        marks.removeAll { $0.id == id }
+        for i in marks.indices where marks[i].start?.id == id || marks[i].end?.id == id {
+            if marks[i].start?.id == id { marks[i].start = nil }
+            if marks[i].end?.id == id { marks[i].end = nil }
             marks[i].layoutLabel(in: rect)
         }
-        self.selection = nil
     }
 
     func scale(on displays: [Display]) -> CGFloat {

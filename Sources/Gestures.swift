@@ -71,7 +71,7 @@ extension Session {
             // Only the stroke of a rectangle blocks the double-click shortcut.
             let mark = current.marks.last { $0.contains(p) }
             if clicks == 2, var hit = mark, hit.tool == .arrow || hit.tool == .text {
-                art?.selection = hit.id
+                art?.selection = .mark(hit.id)
                 if hit.tool == .arrow && hit.text.isEmpty {
                     hit.labelFraction = LineRoute(hit).fraction(near: p)
                 }
@@ -105,11 +105,15 @@ extension Session {
             action = .resize(i)
         } else if let current = art, current.rect.contains(p) {
             if tool == .select {
-                let hit = current.hit(p)
-                art?.selection = hit?.id
-                if let hit {
-                    action = hit.labelRect.contains(p) ? .label : .move
+                if let hit = current.hit(p) {
+                    if current.selection == .all {
+                        action = .move
+                    } else {
+                        art?.selection = .mark(hit.id)
+                        action = hit.labelRect.contains(p) ? .label : .move
+                    }
                 } else {
+                    art?.selection = nil
                     action = .pan
                 }
             } else {
@@ -166,7 +170,11 @@ extension Session {
             let dx = max(limit.minX - r.minX, min(limit.maxX - r.maxX, p.x - a.x))
             let dy = max(limit.minY - r.minY, min(limit.maxY - r.maxY, p.y - a.y))
             art?.rect = r.offsetBy(dx: dx, dy: dy)
-        case .move, .corner, .endpoint, .bend, .label:
+        case .move:
+            guard var moved = previous else { return }
+            moved.moveSelection(dx: p.x - a.x, dy: p.y - a.y)
+            art = moved
+        case .corner, .endpoint, .bend, .label:
             guard let previous, var mark = previous.selected else { return }
             switch gesture.action {
             case .bend:
@@ -180,8 +188,6 @@ extension Session {
                     mark.labelFraction = route.fraction(
                         near: CGPoint(x: origin.x + p.x - a.x, y: origin.y + p.y - a.y))
                 }
-            case .move:
-                mark.move(dx: p.x - a.x, dy: p.y - a.y, within: previous.rect)
             case .corner(let i):
                 let handle = mark.bounds.handles[i]
                 let newPoint = previous.rect.clamp(CGPoint(x: handle.x + p.x - a.x, y: handle.y + p.y - a.y))
@@ -287,9 +293,13 @@ extension Session {
         } else if let current = art, current.rect.width >= 2, current.rect.height >= 2,
             screens.contains(where: { $0.rect.intersects(current.rect) })
         {
-            if let before, before.rect != current.rect || before.selected != current.selected {
+            if let before, before.rect != current.rect || before.marks != current.marks {
                 past.append(before)
                 future.removeAll()
+            } else if case .move = gesture.action, current.selection == .all,
+                p == gesture.origin, let hit = current.hit(p)
+            {
+                art?.selection = .mark(hit.id)
             }
         } else {
             art = before

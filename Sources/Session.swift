@@ -255,9 +255,9 @@ import UniformTypeIdentifiers
     }
 
     func nudge(_ dx: CGFloat, _ dy: CGFloat) {
-        guard let art, var mark = art.selected else { return }
-        mark.move(dx: dx, dy: dy, within: art.rect)
-        put(mark)
+        guard var next = art else { return }
+        next.moveSelection(dx: dx, dy: dy)
+        if next.marks != art?.marks { change(next) }
     }
 
     func startText(_ mark: Mark) {
@@ -337,7 +337,7 @@ import UniformTypeIdentifiers
             put(mark)
         } else if !cancel, !mark.text.isEmpty {
             put(mark)
-        } else if !cancel, mark.id == art?.selection {
+        } else if !cancel, art?.selection == .mark(mark.id) {
             deleteSelection()
         } else if !finished {
             refresh()
@@ -387,6 +387,15 @@ import UniformTypeIdentifiers
             return true
         }
         guard !loading, gesture == nil else { return true }
+        if event.modifierFlags.intersection([.control, .option, .command, .shift]) == .control,
+            key == "a" || key == "\u{1}"
+        {
+            guard art?.marks.isEmpty == false else { return true }
+            tool = .select
+            art?.selectAll()
+            refresh()
+            return true
+        }
         if !cmd, art?.selection != nil {
             let step: CGFloat = shift ? 10 : 1
             switch event.keyCode {

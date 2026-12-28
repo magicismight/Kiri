@@ -216,12 +216,17 @@ import AppKit
                         if mark.tool != .arrow { continue }
                         mark.text = ""
                     }
-                    mark.draw(highlighted: mark.id == art.selection && session.draft == nil)
+                    let highlighted = art.selection == .all || art.selection == .mark(mark.id)
+                    mark.draw(highlighted: highlighted && session.draft == nil)
                 }
                 if preview == nil { session.draft?.draw() }
                 if session.typing == nil {
-                    if let selected = art.selected, session.draft == nil {
-                        drawSelection(selected)
+                    if session.draft == nil {
+                        if art.selection == .all {
+                            for mark in art.marks { drawSelection(mark, grouped: true) }
+                        } else if let selected = art.selected {
+                            drawSelection(selected)
+                        }
                     }
                     if session.draft?.tool == .arrow || session.changingEndpoint {
                         let arrow = session.draft ?? art.selected
@@ -285,9 +290,10 @@ import AppKit
         }
     }
 
-    private func drawSelection(_ mark: Mark) {
+    private func drawSelection(_ mark: Mark, grouped: Bool = false) {
         let unit = session?.editor?.canvasUnit ?? 1
         if mark.tool == .arrow {
+            guard !grouped else { return }
             if let p = mark.bendControl {
                 let size = 6 * unit
                 let diamond = NSBezierPath()
@@ -314,6 +320,7 @@ import AppKit
         frame.lineWidth = 1.25 * unit
         frame.setLineDash([4 * unit, 3 * unit], count: 2, phase: 0)
         frame.stroke()
+        guard !grouped else { return }
         if mark.tool == .box {
             let handles = rect.handles
             for i in [0, 2, 6, 8] {
