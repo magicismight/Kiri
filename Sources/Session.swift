@@ -26,6 +26,7 @@ import UniformTypeIdentifiers
     var color = NSColor.systemRed
     var width: CGFloat = 3
     var fontSize: CGFloat = 24
+    var blockSize = Mosaic.defaultSize
     var border: NSColor?
     var borderWidth: CGFloat = 2
     var arrowStyle: ArrowStyle = .straight
@@ -458,6 +459,8 @@ import UniformTypeIdentifiers
             case "l": pick(.arrow, arrowheads: Arrowheads.none)
             case "p": pick(.pen)
             case "t": pick(.text)
+            case "b" where modifiers.isEmpty: pick(.redact)
+            case "m" where modifiers.isEmpty: pick(.mosaic)
             case "\r", "\u{3}": output(save: editor != nil)
             case "\u{7f}", "\u{f728}": if shift { clear() } else { deleteSelection() }
             default: return false

@@ -69,6 +69,9 @@
 "Line" = "Çizgi";
 "Pen" = "Kalem";
 "Text" = "Metin";
+"Black out" = "Karart";
+"Pixelate" = "Pikselleştir";
+"Block size" = "Blok boyutu";
 "Color" = "Renk";
 "Style" = "Stil";
 "Undo" = "Geri al";

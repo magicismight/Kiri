@@ -69,6 +69,9 @@
 "Line" = "Garis";
 "Pen" = "Pena";
 "Text" = "Teks";
+"Black out" = "Tutup dengan warna hitam";
+"Pixelate" = "Pikselasi";
+"Block size" = "Ukuran blok";
 "Color" = "Warna";
 "Style" = "Gaya";
 "Undo" = "Urungkan";

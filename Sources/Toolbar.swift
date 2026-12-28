@@ -8,6 +8,8 @@ private extension Tool {
         case .arrow: L("Arrow") + " · " + L10n.leftToRight("A") + "    " + L("Line") + " · " + L10n.leftToRight("L")
         case .pen: L("Pen") + " · " + L10n.leftToRight("P")
         case .text: L("Text") + " · " + L10n.leftToRight("T")
+        case .redact: L("Black out") + " · " + L10n.leftToRight("B")
+        case .mosaic: L("Pixelate") + " · " + L10n.leftToRight("M")
         }
     }
 }
@@ -91,7 +93,7 @@ extension LinePattern {
 @MainActor final class Toolbar: NSView {
     private enum Action: Equatable {
         case tool(Tool)
-        case color, width, size, border, labelBackground, style, pattern, arrowheads, format
+        case color, width, size, blockSize, border, labelBackground, style, pattern, arrowheads, format
         case undo, redo, clear, cancel, save, copy
     }
 
@@ -286,6 +288,8 @@ extension LinePattern {
     func update() {
         guard let s = session else { return }
         let mark = s.typing ?? s.art?.selected
+        let tool = mark?.tool ?? s.tool
+        let group = s.art?.selection == .all ? s.art?.marks : nil
         for (action, b) in buttons {
             b.isCurrent = action == .tool(s.tool)
             switch action {
@@ -298,18 +302,15 @@ extension LinePattern {
                         accessibilityDescription: Tool.arrow.hint)
                 }
             case .color:
-                let color: NSColor
-                if let art = s.art, art.selection == .all, let first = art.marks.first {
-                    guard art.marks.allSatisfy({ $0.color == first.color }) else {
-                        swatchColor = nil
-                        b.image = NSImage(systemSymbolName: "paintpalette", accessibilityDescription: L("Color"))
-                        b.setAccessibilityValue(nil)
-                        b.toolTip = L("Color")
-                        continue
-                    }
-                    color = first.color
-                } else {
-                    color = mark?.color ?? s.color
+                let colored = group?.filter { !$0.tool.isMask }
+                b.isEnabled = colored.map { !$0.isEmpty } ?? !tool.isMask
+                let color = colored?.first?.color ?? mark?.color ?? s.color
+                if !b.isEnabled || colored?.contains(where: { $0.color != color }) == true {
+                    swatchColor = nil
+                    b.image = NSImage(systemSymbolName: "paintpalette", accessibilityDescription: L("Color"))
+                    b.setAccessibilityValue(nil)
+                    b.toolTip = L("Color")
+                    continue
                 }
                 if color != swatchColor {
                     swatchColor = color
@@ -319,11 +320,12 @@ extension LinePattern {
                     b.toolTip = L("Color") + " · " + name
                 }
             case .format:
-                let tool = mark?.tool ?? s.tool
+                b.isEnabled = group?.contains { $0.tool != .redact } ?? (tool != .redact)
                 let hint =
                     tool == .text
                     ? L("Border and text size")
-                    : tool == .arrow ? L("Line style, path and arrowheads") : L("Style")
+                    : tool == .arrow ? L("Line style, path and arrowheads")
+                    : tool == .mosaic ? L("Block size") : L("Style")
                 b.toolTip = hint
                 b.setAccessibilityLabel(hint)
             case .undo: b.isEnabled = !s.past.isEmpty || s.typing != nil
@@ -379,9 +381,11 @@ extension LinePattern {
                     return marks.allSatisfy(matches) ? .on : .mixed
                 }
                 switch value {
-                case .color(let color): row.state = check(groupMarks) { $0.color == color }
+                case .color(let color): row.state = check(groupMarks.filter { !$0.tool.isMask }) { $0.color == color }
                 case .width(let width):
-                    row.state = check(groupMarks.filter { $0.tool != .text }) { $0.width == width }
+                    row.state = check(groupMarks.filter { $0.tool.hasStroke }) { $0.width == width }
+                case .blockSize(let size):
+                    row.state = check(groupMarks.filter { $0.tool == .mosaic }) { $0.blockSize == size }
                 case .fontSize(let size):
                     row.state = check(groupMarks.filter { $0.tool == .text || $0.tool == .arrow }) { $0.fontSize == size }
                 default: break
@@ -399,8 +403,11 @@ extension LinePattern {
                     : NSImage(systemSymbolName: symbol, accessibilityDescription: title)
                 parent.submenu = nested
             }
+            if tool == .mosaic || groupMarks?.contains(where: { $0.tool == .mosaic }) == true {
+                group(L("Block size"), .blockSize, Tool.mosaic.rawValue)
+            }
             if let groupMarks {
-                if groupMarks.contains(where: { $0.tool != .text }) {
+                if groupMarks.contains(where: { $0.tool.hasStroke }) {
                     group(L("Line width"), .width, "lineweight")
                 }
                 if groupMarks.contains(where: { $0.tool == .text || $0.tool == .arrow }) {
@@ -408,6 +415,7 @@ extension LinePattern {
                 }
                 break
             }
+            if tool.isMask { break }
             if tool == .arrow {
                 group(L("Line style"), .pattern, "line.diagonal")
             }
@@ -465,6 +473,10 @@ extension LinePattern {
         case .width:
             for w: CGFloat in [1, 2, 3, 4, 6, 8, 12, 16] {
                 item(points(w), .width(w), w == (mark?.width ?? s.width), in: menu)
+            }
+        case .blockSize:
+            for size in Mosaic.sizes {
+                item(points(CGFloat(size)), .blockSize(size), size == (mark?.blockSize ?? s.blockSize), in: menu)
             }
         case .size:
             for size: CGFloat in [12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 80, 96] {

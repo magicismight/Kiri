@@ -69,6 +69,9 @@
 "Line" = "Đường kẻ";
 "Pen" = "Bút";
 "Text" = "Văn bản";
+"Black out" = "Che đen";
+"Pixelate" = "Tạo hiệu ứng khảm";
+"Block size" = "Kích thước ô";
 "Color" = "Màu";
 "Style" = "Kiểu";
 "Undo" = "Hoàn tác";

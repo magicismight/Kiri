@@ -101,6 +101,25 @@ extension Smoke {
             "edit", v4.path, "--rev", v4Info["revision"] as! String, "--add", marks, "-o", file("v5.kiri").path,
         ])
         precondition(v5["marks"] as? Int == 2)
+        let masks = #"[{"type":"redact","id":"secret","rect":[4,8,90,24]},{"type":"mosaic","id":"face","rect":[80,20,54,54]}]"#
+        let privateDoc = file("private.kiri")
+        let masked = try run([
+            "edit", v4.path, "--rev", v4Info["revision"] as! String, "--add", masks, "-o", privateDoc.path,
+        ])
+        let resized = file("resized.kiri")
+        let update = ["edit", privateDoc.path, "--rev", masked["revision"] as! String, "-o", resized.path, "--id"]
+        try reject(update + ["secret", "--patch", #"{"blockSize":12}"#], "invalid_marks")
+        try reject(update + ["secret", "--patch", #"{"rect":[10,10,0,5]}"#], "invalid_marks")
+        try reject(update + ["face", "--patch", #"{"blockSize":1}"#], "invalid_marks")
+        _ = try run(update + ["face", "--patch", #"{"blockSize":24}"#])
+        let patched = try run(["inspect", resized.path])["marks"] as! [[String: Any]]
+        precondition(patched[0]["type"] as? String == "redact" && patched[1]["blockSize"] as? Int == 24)
+        let flatMask = file("redacted.png")
+        _ = try run(["export", resized.path, "-o", flatMask.path])
+        let maskBytes = try Data(contentsOf: flatMask)
+        let maskPreview = try Data(contentsOf: resized.appendingPathComponent("preview.png"))
+        let maskSource = try Data(contentsOf: resized.appendingPathComponent("source.png"))
+        precondition(maskBytes == maskPreview && maskBytes != clean && maskSource == clean)
         try flatPNG.write(to: input.appendingPathComponent("source.png"))
         try reject(["inspect", input.path], "invalid_document")
         try Data("{}".utf8).write(to: output.appendingPathComponent("marks.json"))

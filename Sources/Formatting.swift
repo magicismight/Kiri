@@ -3,6 +3,7 @@ import AppKit
 enum Format: Equatable {
     case color(NSColor)
     case width(CGFloat)
+    case blockSize(Int)
     case fontSize(CGFloat)
     case border(NSColor?)
     case borderWidth(CGFloat)
@@ -17,6 +18,7 @@ private extension Mark {
         switch format {
         case .color(let c): color = c
         case .width(let value): width = value
+        case .blockSize(let size): blockSize = size
         case .fontSize(let size): fontSize = size
         case .border(let c): border = c
         case .borderWidth(let value):
@@ -38,10 +40,14 @@ extension Session {
             for i in next.marks.indices {
                 var mark = next.marks[i]
                 guard selection == .all || selection == .mark(mark.id) else { continue }
-                if selection == .all {
+                if case .blockSize = format {
+                    guard mark.tool == .mosaic else { continue }
+                } else if mark.tool.isMask {
+                    continue
+                } else if selection == .all {
                     switch format {
                     case .color: break
-                    case .width where mark.tool != .text: break
+                    case .width where mark.tool.hasStroke: break
                     case .fontSize where mark.tool == .text || mark.tool == .arrow: break
                     default: continue
                     }
@@ -55,6 +61,7 @@ extension Session {
             switch format {
             case .color(let c): color = c
             case .width(let value): width = value
+            case .blockSize(let size): blockSize = size
             case .fontSize(let size): fontSize = size
             case .border(let c): border = c
             case .borderWidth(let value):

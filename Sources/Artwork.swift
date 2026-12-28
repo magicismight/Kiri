@@ -6,6 +6,12 @@ enum Tool: String, CaseIterable {
     case arrow = "arrow.up.right"
     case pen = "scribble"
     case text = "textformat"
+    case redact = "rectangle.fill"
+    case mosaic = "square.grid.3x3.fill"
+
+    var isMask: Bool { self == .redact || self == .mosaic }
+    var hasCorners: Bool { self == .box || isMask }
+    var hasStroke: Bool { self == .box || self == .arrow || self == .pen }
 }
 
 struct Mark: Equatable {
@@ -15,6 +21,7 @@ struct Mark: Equatable {
     var width: CGFloat
     var fontSize: CGFloat
     var points: [CGPoint]
+    var blockSize = Mosaic.defaultSize
     var text = ""
     var border: NSColor?
     var arrowStyle: ArrowStyle = .straight
@@ -36,7 +43,7 @@ struct Mark: Equatable {
             let size = (text as NSString).size(withAttributes: [.font: font])
             return CGRect(origin: a, size: CGSize(width: ceil(size.width), height: ceil(size.height))).insetBy(
                 dx: -6, dy: -4)
-        case .box: return CGRect(from: a, to: b)
+        case .box, .redact, .mosaic: return CGRect(from: a, to: b)
         case .pen where points.count == 1: return CGRect(origin: a, size: .zero)
         case .pen: return path.bounds
         case .arrow: return path.bounds.union(labelRect)
@@ -47,7 +54,7 @@ struct Mark: Equatable {
     var path: NSBezierPath {
         guard let a = points.first, let b = points.last else { return NSBezierPath() }
         switch tool {
-        case .box: return NSBezierPath(rect: CGRect(from: a, to: b))
+        case .box, .redact, .mosaic: return NSBezierPath(rect: CGRect(from: a, to: b))
         case .text: return NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5)
         case .arrow: return LineRoute(self).path(width: width, arrowheads: arrowheads)
         case .pen, .select:
@@ -65,11 +72,13 @@ struct Mark: Equatable {
     }
 
     var outerBounds: CGRect {
+        if tool.isMask { return bounds }
         let margin = tool == .text && border == nil ? 0 : width / 2
         return bounds.insetBy(dx: -margin, dy: -margin)
     }
 
     func contains(_ point: CGPoint) -> Bool {
+        if tool.isMask { return bounds.contains(point) }
         if tool == .arrow && labelRect.contains(point) { return true }
         if tool == .text { return outerBounds.insetBy(dx: -2, dy: -2).contains(point) }
         guard let a = points.first else { return false }
@@ -85,8 +94,12 @@ struct Mark: Equatable {
         if !labelRect.isNull { labelRect = labelRect.offsetBy(dx: x, dy: y) }
     }
 
-    func draw(highlighted: Bool = false) {
+    func draw(over masks: MaskRenderer, highlighted: Bool = false) {
         guard let a = points.first else { return }
+        if tool.isMask {
+            if let context = NSGraphicsContext.current?.cgContext { masks.draw(self, in: context) }
+            return
+        }
         if tool == .text {
             (text as NSString).draw(at: a, withAttributes: [.foregroundColor: color, .font: font])
             guard border != nil else { return }
@@ -250,7 +263,8 @@ struct Artwork: Sendable {
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
         for layer in layers where layer.rect.intersects(rect) { layer.draw() }
-        for mark in marks { mark.draw() }
+        let masks = MaskRenderer(self, layers: layers)
+        for mark in marks { mark.draw(over: masks) }
         return ctx.makeImage()
     }
 }

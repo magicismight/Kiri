@@ -69,6 +69,9 @@
 "Line" = "线条";
 "Pen" = "画笔";
 "Text" = "文字";
+"Black out" = "实心遮挡";
+"Pixelate" = "马赛克";
+"Block size" = "色块大小";
 "Color" = "颜色";
 "Style" = "样式";
 "Undo" = "撤销";

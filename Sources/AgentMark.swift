@@ -8,6 +8,7 @@ struct AgentMark: Codable, Sendable {
     var points: [[CGFloat]]?
     var text, style, pattern, arrowheads, color, background, border: String?
     var width, size: CGFloat?
+    var blockSize: Int?
 
     static func parse(_ data: Data) throws -> [AgentMark] {
         guard data.count <= 1_048_576,
@@ -64,11 +65,23 @@ struct AgentMark: Codable, Sendable {
             Mark(tool: tool, color: tint, width: thickness, fontSize: fontSize, points: points)
         }
         switch type {
-        case "rect":
+        case "rect", "redact", "mosaic":
             guard let r = rect, r.count == 4, r[2] > 0, r[3] > 0 else {
                 throw invalid("Expected rect [x,y,width,height].")
             }
-            return try make(.box, [point([r[0], r[1]]), point([r[0] + r[2], r[1] + r[3]])])
+            let corners = try [point([r[0], r[1]]), point([r[0] + r[2], r[1] + r[3]])]
+            if type == "rect" { return make(.box, corners) }
+            guard color == nil, width == nil, size == nil, !CGRect(from: corners[0], to: corners[1]).isEmpty else {
+                throw invalid("Use a nonempty rect without color, width or size for a mask.")
+            }
+            var mask = make(type == "redact" ? .redact : .mosaic, corners)
+            if let blockSize {
+                guard type == "mosaic", Mosaic.sizes.contains(blockSize) else {
+                    throw invalid("Only mosaic accepts blockSize. Choose from \(Mosaic.sizes).")
+                }
+                mask.blockSize = blockSize
+            }
+            return mask
         case "arrow", "line":
             let a = try point(from)
             let b = try point(to)
@@ -107,7 +120,7 @@ struct AgentMark: Codable, Sendable {
                 throw invalid("Expected 2–8192 pen points.")
             }
             return try make(.pen, points.map { try point($0) })
-        default: throw invalid("Expected rect, arrow, line, text or pen.")
+        default: throw invalid("Unknown mark type. Run kiri help marks.")
         }
     }
 }

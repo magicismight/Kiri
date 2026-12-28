@@ -58,7 +58,7 @@ extension Smoke {
         let file = dir.appendingPathComponent("capture.png")
         let annotated = dir.appendingPathComponent("annotated.png")
         let marks =
-            ##"[{"type":"rect","rect":[18,80,255,60],"color":"#FF453A"},{"type":"arrow","from":[364,182],"to":[265,130],"text":"Title","background":"white","arrowheads":"both","pattern":"dotted"},{"type":"text","at":[22,28],"text":"Review"},{"type":"line","from":[20,166],"to":[210,166],"style":"curve","pattern":"dashed"},{"type":"pen","points":[[5,5],[9,9]]}]"##
+            ##"[{"type":"rect","rect":[18,80,255,60],"color":"#FF453A"},{"type":"arrow","from":[364,182],"to":[265,130],"text":"Title","background":"white","arrowheads":"both","pattern":"dotted"},{"type":"text","at":[22,28],"text":"Review"},{"type":"line","from":[20,166],"to":[210,166],"style":"curve","pattern":"dashed"},{"type":"pen","points":[[5,5],[9,9]]},{"type":"redact","rect":[28,90,84,40]},{"type":"mosaic","rect":[116,90,96,40],"blockSize":8}]"##
         let target = ["capture", "--window", String(window.windowNumber)]
         let listed = try run(["windows", "--app", "smoke"])["windows"] as! [[String: Any]]
         let ownFrame = listed.first { ($0["id"] as? Int) == window.windowNumber }?["frame"] as? [Double]
@@ -74,17 +74,17 @@ extension Smoke {
         let result = try run(["annotate", file.path, "--marks", marks, "-o", annotated.path])
         let updated = try Data(contentsOf: annotated)
         let preserved = try Data(contentsOf: file)
-        precondition(original == preserved && updated != original && result["marks"] as? Int == 5)
+        precondition(original == preserved && updated != original && result["marks"] as? Int == 7)
         let document = dir.appendingPathComponent("capture.kiri")
         let receipt = try run(target + ["--format", "kiri", "--marks", marks, "-o", document.path])
-        precondition(receipt["marks"] as? Int == 5 && receipt["scale"] as? Int == 1 && receipt["origin"] != nil)
+        precondition(receipt["marks"] as? Int == 7 && receipt["scale"] as? Int == 1 && receipt["origin"] != nil)
         let reopened = try run(["inspect", document.path])
         let items = reopened["marks"] as! [[String: Any]]
-        precondition(items.count == 5 && items.allSatisfy { $0["id"] != nil })
+        precondition(items.count == 7 && items.allSatisfy { $0["id"] != nil })
         let clean = try Data(contentsOf: document.appendingPathComponent("source.png"))
         let preview = try Data(contentsOf: document.appendingPathComponent("preview.png"))
         precondition(clean == original && preview != clean)
-        print("Passed editable window capture with a clean source and five marks")
+        print("Passed editable window capture with a clean source and seven marks")
         let native = try run(
             target + ["--native", "--marks", marks, "-o", dir.appendingPathComponent("native.png").path])
         let scale = Int(window.backingScaleFactor)
@@ -99,7 +99,7 @@ extension Smoke {
             ["annotate", file.path, "--marks", #"[{"type":"text","at":[500,5],"text":"Offscreen"}]"#], exit: 2)
         precondition(board == NSPasteboard.general.changeCount)
         print(
-            "Passed agent window capture, native scale, five mark types, no overwrite, errors and unchanged clipboard"
+            "Passed agent window capture, native scale, seven mark types, no overwrite, errors and unchanged clipboard"
         )
     }
 }

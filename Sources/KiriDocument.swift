@@ -164,6 +164,8 @@ extension AgentMark {
         var fields: Set<String> = ["color", "width"]
         switch type {
         case "rect": fields.insert("rect")
+        case "redact": fields = ["rect"]
+        case "mosaic": fields = ["rect", "blockSize"]
         case "pen": fields.insert("points")
         case "text": fields.formUnion(["at", "text", "size", "border"])
         case "arrow", "line":

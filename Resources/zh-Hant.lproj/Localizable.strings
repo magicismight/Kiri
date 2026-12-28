@@ -69,6 +69,9 @@
 "Line" = "線條";
 "Pen" = "畫筆";
 "Text" = "文字";
+"Black out" = "塗黑遮蔽";
+"Pixelate" = "馬賽克";
+"Block size" = "色塊大小";
 "Color" = "顏色";
 "Style" = "樣式";
 "Undo" = "還原";

@@ -69,6 +69,9 @@
 "Line" = "Linie";
 "Pen" = "Stift";
 "Text" = "Text";
+"Black out" = "Schwärzen";
+"Pixelate" = "Verpixeln";
+"Block size" = "Blockgröße";
 "Color" = "Farbe";
 "Style" = "Stil";
 "Undo" = "Widerrufen";

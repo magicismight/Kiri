@@ -90,7 +90,7 @@ import AppKit
             guard art.marks.isEmpty else { return false }
             framing = true
         case .draw:
-            guard let draft = session.draft, draft.points.count > 1 else { return false }
+            guard let draft = session.draft, draft.points.count > 1, !draft.tool.isMask else { return false }
             if wantsUpdateLayer { return true }
             framing = false
         default: return false
@@ -211,15 +211,17 @@ import AppKit
             NSGraphicsContext.saveGraphicsState()
             r.clip()
             if let art = session.art {
+                let layers = editor?.layers ?? session.single.map { [$0] } ?? session.screens
+                let masks = MaskRenderer(art, layers: layers, draft: session.draft)
                 for var mark in art.marks {
                     if mark.id == session.typing?.id {
                         if mark.tool != .arrow { continue }
                         mark.text = ""
                     }
                     let highlighted = art.selection == .all || art.selection == .mark(mark.id)
-                    mark.draw(highlighted: highlighted && session.draft == nil)
+                    mark.draw(over: masks, highlighted: highlighted && session.draft == nil)
                 }
-                if preview == nil { session.draft?.draw() }
+                if preview == nil { session.draft?.draw(over: masks) }
                 if session.typing == nil {
                     if session.draft == nil {
                         if art.selection == .all {
@@ -321,7 +323,7 @@ import AppKit
         frame.setLineDash([4 * unit, 3 * unit], count: 2, phase: 0)
         frame.stroke()
         guard !grouped else { return }
-        if mark.tool == .box {
+        if mark.tool.hasCorners {
             let handles = rect.handles
             for i in [0, 2, 6, 8] {
                 let p = handles[i]

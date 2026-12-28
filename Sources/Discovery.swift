@@ -143,6 +143,8 @@ extension AgentCLI {
     private static func markHelp(_ words: [String]) throws -> Object {
         let examples: [String: Object] = [
             "rect": ["type": "rect", "rect": [80, 90, 140, 44]],
+            "redact": ["type": "redact", "rect": [80, 90, 140, 44]],
+            "mosaic": ["type": "mosaic", "rect": [80, 90, 140, 44], "blockSize": Mosaic.defaultSize],
             "arrow": ["type": "arrow", "from": [260, 160], "to": [140, 100], "text": "Save"],
             "line": ["type": "line", "from": [40, 130], "to": [140, 130]],
             "text": ["type": "text", "at": [20, 10], "text": "Step 1"],
@@ -162,6 +164,9 @@ extension AgentCLI {
             for key in ["style", "pattern", "arrowheads"] { options.removeValue(forKey: key) }
         }
         if type == "rect" || type == "pen" { options.removeValue(forKey: "size") }
+        if type == "redact" || type == "mosaic" {
+            for key in ["size", "color", "width"] { options.removeValue(forKey: key) }
+        }
         if type == "pen" { options["points"] = [2, 8192] }
         if type == "text" || type == "arrow" || type == "line" { options["maxTextLength"] = 2048 }
         return ["type": type, "fields": fields, "options": options, "example": [example]]

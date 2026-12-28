@@ -69,6 +69,9 @@
 "Line" = "Linea";
 "Pen" = "Penna";
 "Text" = "Testo";
+"Black out" = "Oscura";
+"Pixelate" = "Applica effetto mosaico";
+"Block size" = "Dimensione blocchi";
 "Color" = "Colore";
 "Style" = "Stile";
 "Undo" = "Annulla";

@@ -23,6 +23,10 @@ During capture, press **⌘A** to select the display under the pointer or **⇧�
 
 Press **⌃A** (Control-A) on the canvas to select all annotations without changing the crop. Drag a selected mark or use the arrow keys to move them together. Press **Delete** to remove them or **Esc** to clear the selection.
 
+To hide sensitive information, press **B** and drag a solid black rectangle over it **before double-clicking**. Double-clicking copies the current image. If you make changes in the preview, click **Copy** again before pasting.
+
+Press **M** and drag to pixelate an area. Select the mosaic and choose **Block size** in the style menu to adjust it. Pixelation can leave details recognizable. Use **Black out** for private data and share the exported PNG.
+
 To export the selection with your latest edits, hold **Drag** next to **Copy** and drop the PNG into Finder or another app. The preview stays open and the clipboard stays unchanged.
 
 Click **Take screenshot** or close the window and use your shortcut anytime. Kiri keeps running in the background. To mark up a saved PNG, reopen Kiri and press **⌘O**. Existing marks in a PNG are part of the image.
@@ -30,6 +34,8 @@ Click **Take screenshot** or close the window and use your shortcut anytime. Kir
 ## Keep marks editable in the CLI
 
 For a one-off screenshot, `kiri capture` and `kiri annotate` write a single PNG by default. For a review that may continue in another session, an agent can choose `--format kiri` or give the output a `.kiri` extension. The choice applies to that command only. Use `-o` to keep the result beyond temporary storage.
+
+Use `{"type":"redact","rect":[80,90,140,44]}` to cover an area in black. For pixelation, use `{"type":"mosaic","rect":[80,90,140,44],"blockSize":12}`. Both rectangles use `[x,y,width,height]` in output pixels from the top left. Run `kiri help marks mosaic` for the available sizes.
 
 ```sh
 kiri annotate original.png --format kiri -o review.kiri \

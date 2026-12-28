@@ -172,6 +172,36 @@ extension Smoke {
         precondition(unchanged == original && board.changeCount == changeCount)
         file.finish()
         print("Passed preview PNG file drag, cancellation, delayed reading, edits and pending text")
+
+        let masked = try editor()
+        masked.down(at: center)
+        masked.up(at: center)
+        let unmasked = masked.preparedPreview!.png
+        masked.pick(.redact)
+        masked.down(at: a)
+        masked.up(at: CGPoint(x: a.x + 100, y: a.y + 40))
+        masked.down(at: center, clicks: 2)
+        let review = masked.editor!
+        precondition(review.copied?.png !== unmasked)
+        await Clipboard.pendingWrite(to: board)?.value
+        let redacted = board.data(forType: .png)!
+        precondition(redacted == PNG.encode(masked.art!.render(masked.screens, window: nil)!))
+        masked.pick(.mosaic)
+        masked.down(at: center)
+        masked.up(at: b)
+        let finalPNG = PNG.encode(masked.art!.render(masked.screens, window: nil)!)!
+        precondition(redacted != finalPNG && masked.art?.marks.count == 2)
+        let drop = try draggedFile(from: review)
+        let dropBytes = try Data(contentsOf: drop)
+        review.dragButton.finishDrag([])
+        precondition(dropBytes == finalPNG && board.data(forType: .png) == redacted)
+        review.copySelection()
+        await Clipboard.pendingWrite(to: board)?.value
+        let destination = dir.appendingPathComponent("masked.png")
+        await review.save(to: destination)
+        let output = try Data(contentsOf: destination)
+        precondition(output == finalPNG && board.data(forType: .png) == finalPNG)
+        print("Passed redacted double-click, mosaic preview edits and identical drag, clipboard and file output")
         try await exerciseSnapshotEditor(board: board)
         print("Passed double-click export, edit, undo, cancel, save, close and clipboard isolation")
     }

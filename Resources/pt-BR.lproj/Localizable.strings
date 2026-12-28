@@ -69,6 +69,9 @@
 "Line" = "Linha";
 "Pen" = "Caneta";
 "Text" = "Texto";
+"Black out" = "Cobrir de preto";
+"Pixelate" = "Pixelizar";
+"Block size" = "Tamanho dos blocos";
 "Color" = "Cor";
 "Style" = "Estilo";
 "Undo" = "Desfazer";

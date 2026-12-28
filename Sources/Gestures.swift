@@ -20,8 +20,12 @@ extension Session {
         return false
     }
 
+    private func canStartMask(at point: CGPoint, in rect: CGRect) -> Bool {
+        tool.isMask && rect.clamp(point) == point
+    }
+
     func hitHandle(_ p: CGPoint) -> Int? {
-        guard let r = art?.rect else { return nil }
+        guard let r = art?.rect, !canStartMask(at: p, in: r) else { return nil }
         let radius = 6 * (editor?.canvasUnit ?? 1)
         if let index = r.handles.enumerated().first(where: { i, q in
             i != 4 && abs(q.x - p.x) <= radius && abs(q.y - p.y) <= radius
@@ -49,10 +53,10 @@ extension Session {
             for side in Side.allCases where side.point(on: r, outset: 4).distance(to: p) <= radius {
                 return .port(side)
             }
-            if mark.tool == .box {
-                let handles = r.insetBy(dx: -4, dy: -4).handles
-                for i in [0, 2, 6, 8] where handles[i].distance(to: p) <= radius { return .corner(i) }
-            }
+        }
+        if mark.tool.hasCorners {
+            let handles = mark.outerBounds.insetBy(dx: -4, dy: -4).handles
+            for i in [0, 2, 6, 8] where handles[i].distance(to: p) <= radius { return .corner(i) }
         } else if mark.tool == .arrow {
             for i in mark.points.indices where mark.points[i].distance(to: p) <= radius { return .endpoint(i) }
             if mark.hitsBend(p, radius: radius) { return .bend }
@@ -103,7 +107,7 @@ extension Session {
         } else if let i = hitHandle(p) {
             art?.selection = nil
             action = .resize(i)
-        } else if let current = art, current.rect.contains(p) {
+        } else if let current = art, current.rect.contains(p) || canStartMask(at: p, in: current.rect) {
             if tool == .select {
                 if let hit = current.hit(p) {
                     if current.selection == .all {
@@ -119,7 +123,7 @@ extension Session {
             } else {
                 var mark = Mark(
                     tool: tool, color: color, width: tool == .text ? borderWidth : width,
-                    fontSize: fontSize, points: [p])
+                    fontSize: fontSize, points: [p], blockSize: blockSize)
                 if tool == .text {
                     mark.border = border
                     startText(mark)
@@ -192,7 +196,9 @@ extension Session {
                 let handle = mark.bounds.handles[i]
                 let newPoint = previous.rect.clamp(CGPoint(x: handle.x + p.x - a.x, y: handle.y + p.y - a.y))
                 let r = mark.bounds.resized(at: i, to: newPoint)
-                if r.width >= 3, r.height >= 3 { mark.points = [r.origin, CGPoint(x: r.maxX, y: r.maxY)] }
+                if mark.tool.isMask ? !r.isEmpty : r.width >= 3 && r.height >= 3 {
+                    mark.points = [r.origin, CGPoint(x: r.maxX, y: r.maxY)]
+                }
             case .endpoint(let i):
                 if a.distance(to: p) >= 2 {
                     let original = mark
@@ -239,6 +245,15 @@ extension Session {
 
     private func dragBounds(_ action: Gesture.Action) -> CGRect? {
         guard let art else { return nil }
+        if let mask = draft ?? art.selected, mask.tool.isMask {
+            var bounds = mask.bounds
+            if mask.tool == .redact {
+                for mark in art.marks where mark.tool == .mosaic && mark.bounds.intersects(mask.bounds) {
+                    bounds = bounds.union(mark.bounds)
+                }
+            }
+            return bounds
+        }
         switch action {
         case .frame, .pan, .resize, .draw: return nil
         default: break
@@ -277,6 +292,7 @@ extension Session {
             if draft.tool == .arrow
                 && (gesture.origin.distance(to: p) < 3 || draft.points[0].distance(to: draft.points[1]) < 5)
                 || draft.tool == .box && (draft.bounds.width < 2 || draft.bounds.height < 2)
+                || draft.tool.isMask && draft.bounds.isEmpty
             {
                 refresh()
                 return

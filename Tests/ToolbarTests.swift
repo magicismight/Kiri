@@ -33,7 +33,7 @@ extension Smoke {
             return view.subviews.flatMap { buttons(in: $0) }
         }
         let controls = buttons(in: bar)
-        precondition(controls.count == 13)
+        precondition(controls.count == Tool.allCases.count + 8)
         let names = Dictionary(uniqueKeysWithValues: controls.map { ($0.accessibilityIdentifier(), $0) })
         var targets: [CGRect] = []
         for button in controls {
@@ -68,6 +68,8 @@ extension Smoke {
             precondition(button.sendAction(button.action, to: button.target))
             precondition(editor.tool == tool && bar.frame == initial)
             precondition(button.isAccessibilitySelected())
+            precondition(names["kiri.action.color"]!.isEnabled == !tool.isMask)
+            precondition(style.isEnabled == (tool != .redact))
             precondition(bar.styleMenu()!.items.allSatisfy { $0.image != nil && $0.submenu != nil })
         }
         editor.pick(.box)
