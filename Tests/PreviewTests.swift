@@ -70,6 +70,11 @@ extension Smoke {
         precondition(window === session.preparedEditor && !window.isVisible)
         let expected = PNG.encode(session.art!.render([display], window: nil)!)!
         precondition(result.png.readyData == expected)
+        let app = App.shared
+        app.session = session
+        for _ in 0..<3 { app.start() }
+        precondition(app.session === session && session.panels == [overlay] && !session.finished)
+        precondition(result.matches(session.art!) && board.changeCount == generation)
         session.down(at: center)
         session.up(at: center)
         precondition(!session.bar.isHidden && session.previewPreparation == nil && board.changeCount == generation)
@@ -78,7 +83,11 @@ extension Smoke {
         precondition(session.preparedEditor == nil && session.preparedPreview == nil)
         precondition(board.data(forType: .png) == expected)
         await Clipboard.pendingWrite(to: board)?.value
-        print("Passed settled crop preparation, pan, resize, redaction and immediate paste")
+        let copied = board.changeCount
+        app.start()
+        precondition(app.session === session && session.editor === window && !session.finished)
+        precondition(board.changeCount == copied)
+        print("Passed settled crop preparation, pan, resize, redaction, immediate paste and repeated shortcuts")
     }
 
     @MainActor static func exercisePreview() async throws {

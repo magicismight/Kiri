@@ -4,7 +4,11 @@ import ScreenCaptureKit
 
 struct CaptureTiming: Sendable {
     private static let log = Logger(subsystem: "io.github.magicismight.Kiri", category: "Capture")
-    private let start = CACurrentMediaTime()
+    private let start: CFTimeInterval
+
+    init(elapsed: TimeInterval = 0) {
+        start = CACurrentMediaTime() - elapsed
+    }
 
     func mark(_ stage: String) {
         let elapsed = (CACurrentMediaTime() - start) * 1000

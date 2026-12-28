@@ -255,7 +255,10 @@ extension LinePattern {
 
     private func makeButton(_ action: Action, _ name: String, _ hint: String) -> PaletteButton {
         let symbol = NSImage(systemSymbolName: name, accessibilityDescription: hint)!
-        let b = PaletteButton(image: symbol, target: self, action: #selector(pressed))
+        let b = PaletteButton(frame: CGRect(x: 0, y: 0, width: Metrics.side, height: Metrics.side))
+        b.image = symbol
+        b.target = self
+        b.action = #selector(pressed)
         UILayout.orient(b)
         b.imagePosition = .imageOnly
         b.bezelStyle = .toolbar
@@ -268,7 +271,6 @@ extension LinePattern {
             b.setAccessibilityIdentifier("kiri.action.\(action)")
         }
         b.symbolConfiguration = .init(pointSize: 15, weight: .medium)
-        b.setFrameSize(NSSize(width: Metrics.side, height: Metrics.side))
         b.wantsLayer = true
         b.layer?.cornerRadius = Metrics.side / 2
         b.addTrackingArea(

@@ -38,12 +38,16 @@ running() {
     launchctl print "$domain/$label" 2>/dev/null | grep 'state = running' >/dev/null
 }
 
+agent_matches() {
+    [[ -f "$agent" && "$(plutil -extract ProgramArguments.0 raw "$agent" 2>/dev/null)" == "$cli" &&
+        "$(plutil -extract ProcessType raw "$agent" 2>/dev/null)" == Interactive ]]
+}
+
 verify_installation() {
     local effect=$1 status attempt detail entry="$cli"
     same_build "$app" || fail install_mismatch "The signed app does not match this checkout. Run ./install.sh."
     detail=$(/bin/bash Resources/links.sh verify 2>&1) || fail links_missing "$detail"
-    [[ -f "$agent" && "$(plutil -extract ProgramArguments.0 raw "$agent")" == "$cli" ]] ||
-        fail agent_missing "Run ./install.sh to register the login agent."
+    agent_matches || fail agent_missing "Run ./install.sh to register the login agent."
     if [[ -L "$HOME/.local/bin/kiri" && "$(readlink "$HOME/.local/bin/kiri")" == "$cli" ]]; then
         entry="$HOME/.local/bin/kiri"
     fi
@@ -78,8 +82,7 @@ esac
    "$(sw_vers -productVersion | cut -d. -f1)" -ge 26 ]] ||
     fail unsupported_mac "Kiri requires an Apple silicon Mac running macOS 26 or newer."
 check_paths
-if [[ "$mode" != --built && -z "${KIRI_SIGN_IDENTITY:-}" ]] && same_build "$app" &&
-    [[ -f "$agent" && "$(plutil -extract ProgramArguments.0 raw "$agent")" == "$cli" ]] && running; then
+if [[ "$mode" != --built && -z "${KIRI_SIGN_IDENTITY:-}" ]] && same_build "$app" && agent_matches && running; then
     action=verify
     effect=reused
     if ! /bin/bash Resources/links.sh verify >/dev/null 2>&1; then
@@ -125,6 +128,8 @@ plutil -insert Label -string "$label" "$job"
 plutil -insert ProgramArguments -json '[]' "$job"
 plutil -insert ProgramArguments.0 -string "$cli" "$job"
 plutil -insert ProgramArguments.1 -string "--login" "$job"
+# The login agent owns the UI. A global hotkey has no XPC transaction to promote an Adaptive job.
+plutil -insert ProcessType -string Interactive "$job"
 plutil -insert MachServices -xml '<dict><key>io.github.magicismight.Kiri.capture</key><true/></dict>' "$job"
 plutil -insert RunAtLoad -bool true "$job"
 plutil -insert KeepAlive -dictionary "$job"

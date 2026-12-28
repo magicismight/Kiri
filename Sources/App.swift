@@ -40,8 +40,9 @@ import ScreenCaptureKit
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         let status = InstallEventHandler(
             GetApplicationEventTarget(),
-            { _, _, _ in
-                MainActor.assumeIsolated { App.shared.start() }
+            { _, event, _ in
+                let delay = event.map { GetCurrentEventTime() - GetEventTime($0) } ?? 0
+                MainActor.assumeIsolated { App.shared.start(timing: CaptureTiming(elapsed: delay)) }
                 return noErr
             }, 1, &spec, nil, nil)
         let login = CommandLine.arguments.contains("--login")
@@ -173,11 +174,13 @@ import ScreenCaptureKit
         permission?.present(retry: retry)
     }
 
-    func start(trial: Bool = false) {
+    func start(trial: Bool = false, timing: CaptureTiming = CaptureTiming()) {
         guard !busy, NSApp.modalWindow == nil else { return }
-        let timing = CaptureTiming()
         if let session {
-            session.finish()
+            if !NSApp.isActive {
+                NSApp.activate()
+                session.currentPanel?.makeKeyAndOrderFront(nil)
+            }
             return
         }
         let fromPanel = preferences?.isVisible == true || permission?.isVisible == true
@@ -201,6 +204,7 @@ import ScreenCaptureKit
                 timing.mark("window list ready")
                 // Lazy control creation stalls the first mouse-up.
                 let palette = Toolbar()
+                timing.mark("toolbar ready")
                 let screens = try await images
                 guard !screens.isEmpty else { return }
                 captured = true
