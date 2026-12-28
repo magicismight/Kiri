@@ -78,9 +78,21 @@ import AppKit
         if let art = session.art {
             let toolbar = toolbarFrame?.offsetBy(dx: -viewport.minX, dy: -viewport.minY)
             preview?.select(
-                art.rect, scale: art.scale(on: session.screens), settled: session.gesture == nil, toolbar: toolbar)
+                art.rect, scale: art.scale(on: session.screens), settled: session.gesture?.isDragging != true,
+                toolbar: toolbar)
         } else {
             preview?.hover(session.hover)
+        }
+    }
+
+    func updateCrop(from old: CGRect?, to rect: CGRect, action: Gesture.Action, in session: Session) {
+        if session.editor != nil { return refresh() }
+        let visible = viewport.insetBy(dx: -8, dy: -8)
+        if let old, !visible.intersects(old), !visible.intersects(rect) { return }
+        if wantsUpdateLayer {
+            needsDisplay = true
+        } else if !showPreview(action, in: session) {
+            refresh()
         }
     }
 

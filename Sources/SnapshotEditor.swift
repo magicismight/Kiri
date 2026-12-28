@@ -7,23 +7,34 @@ private extension String {
 }
 
 extension Session {
-    func editSnapshot(on screen: NSScreen?, copy: PreviewCopy? = nil) {
-        guard let art, !finished, editor == nil else { return }
+    func snapshotEditor(on screen: NSScreen?) -> SnapshotEditor? {
+        guard let art, !finished, editor == nil else { return nil }
         // Undo can expand the crop onto another display.
         let used = (past + future).reduce(art.rect) { $0.union($1.rect) }
         let layers = single.map { [$0] } ?? screens.filter { $0.rect.intersects(used) }
-        guard let first = layers.first else { return }
+        guard let first = layers.first else { return nil }
         let bounds: CGRect
         if let windowBounds, windowBounds.contains(used) {
             bounds = windowBounds
         } else {
             bounds = layers.reduce(CGRect.null) { $0.union($1.rect) }.intersection(desktop)
         }
+        if let preparedEditor, preparedEditor.sourceBounds == bounds, preparedEditor.targetFrame == screen?.visibleFrame,
+            preparedEditor.layers.elementsEqual(layers, by: { $0.image === $1.image && $0.rect == $1.rect })
+        {
+            preparedEditor.fit(to: art.rect)
+            return preparedEditor
+        }
+        return SnapshotEditor(
+            canvas: Canvas(first, self), toolbar: Toolbar(self, inPreview: true), layers: layers, source: bounds,
+            crop: art.rect, screen: screen)
+    }
+
+    func editSnapshot(on screen: NSScreen?, copy: PreviewCopy? = nil) {
+        guard let window = snapshotEditor(on: screen) else { return }
+        preparedEditor = nil
         for panel in panels { panel.close() }
-        bar = Toolbar(self, inPreview: true)
-        let window = SnapshotEditor(
-            canvas: Canvas(first, self), toolbar: bar, layers: layers, source: bounds, crop: art.rect,
-            screen: screen)
+        bar = window.palette
         panels = [window]
         window.copied = copy
         self.art?.selection = nil
@@ -36,6 +47,8 @@ extension Session {
 @MainActor final class SnapshotEditor: CanvasPanel, NSWindowDelegate {
     let layers: [Display]
     let sourceBounds: CGRect
+    fileprivate let targetFrame: CGRect?
+    fileprivate let palette: Toolbar
     var copied: PreviewCopy?
     var writing = false
     private var isWritingOrDragging: Bool { writing || dragButton.isDragging }
@@ -55,6 +68,8 @@ extension Session {
     init(canvas: Canvas, toolbar: Toolbar, layers: [Display], source: CGRect, crop: CGRect, screen: NSScreen?)
     {
         self.layers = layers
+        targetFrame = screen?.visibleFrame
+        palette = toolbar
         images = layers.map { display in
             let layer = CALayer()
             layer.contents = display.image
@@ -62,19 +77,11 @@ extension Session {
             return layer
         }
         sourceBounds = source
-        let area = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1024, height: 768)
-        let maxWidth = min(1080, area.width - 48)
-        let maxHeight = min(820, area.height - 100)
-        let fit = min(1, (maxWidth - 64) / crop.width, (maxHeight - 120) / crop.height)
-        let size = NSSize(
-            width: min(maxWidth, max(774, ceil(crop.width * fit) + 64)),
-            height: min(maxHeight, max(328, ceil(crop.height * fit) + 120)))
         super.init(
-            canvas: canvas, rect: CGRect(origin: .zero, size: size), style: [.titled, .closable, .resizable])
+            canvas: canvas, rect: CGRect(x: 0, y: 0, width: 774, height: 328), style: [.titled, .closable, .resizable])
         title = L("Preview")
         titlebarAppearsTransparent = true
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        setFrameOrigin(NSPoint(x: round(area.midX - frame.width / 2), y: round(area.midY - frame.height / 2)))
         setAccessibilityIdentifier("kiri.editor")
         let body = contentView!
         canvas.clipsToBounds = true
@@ -149,13 +156,25 @@ extension Session {
             button.setFrameSize(NSSize(width: max(78, ceil(button.intrinsicContentSize.width) + 6), height: 32))
         }
         let minWidth = max(540, actionWidth + 44, container.frame.width + L("Preview").widthForUI() + 206)
-        contentMinSize = NSSize(width: min(minWidth, maxWidth), height: min(260, size.height))
-        let ideal = actionWidth + toolbar.frame.width + 60
-        if size.width < min(maxWidth, ideal) {
-            setContentSize(NSSize(width: min(maxWidth, ideal), height: size.height))
-            setFrameOrigin(NSPoint(x: round(area.midX - frame.width / 2), y: round(area.midY - frame.height / 2)))
-        }
+        fit(to: crop)
+        contentMinSize = NSSize(width: min(minWidth, maxContentWidth), height: min(260, body.frame.height))
         delegate = self
+    }
+
+    private var maxContentWidth: CGFloat { min(1080, (targetFrame?.width ?? 1024) - 48) }
+
+    fileprivate func fit(to crop: CGRect) {
+        let area = targetFrame ?? CGRect(x: 0, y: 0, width: 1024, height: 768)
+        let maxWidth = maxContentWidth
+        let maxHeight = min(820, area.height - 100)
+        let zoom = min(1, (maxWidth - 64) / crop.width, (maxHeight - 120) / crop.height)
+        let ideal = actionWidth + palette.frame.width + 60
+        let size = NSSize(
+            width: min(maxWidth, max(774, ideal, ceil(crop.width * zoom) + 64)),
+            height: min(maxHeight, max(328, ceil(crop.height * zoom) + 120)))
+        if contentView?.frame.size != size { setContentSize(size) }
+        let origin = NSPoint(x: round(area.midX - frame.width / 2), y: round(area.midY - frame.height / 2))
+        if frame.origin != origin { setFrameOrigin(origin) }
     }
 
     override func cancelOperation(_ sender: Any?) {
@@ -166,7 +185,7 @@ extension Session {
     func windowShouldClose(_ sender: NSWindow) -> Bool { !isWritingOrDragging && attachedSheet == nil }
 
     func windowWillClose(_ notification: Notification) {
-        guard let session = canvas.session, !session.finished else { return }
+        guard let session = canvas.session, session.editor === self, !session.finished else { return }
         session.panels.removeAll()
         session.finish()
     }
@@ -226,9 +245,10 @@ extension Session {
     }
 
     @objc private func layoutCanvas() {
-        guard let body = contentView, let session = canvas.session, let art = session.art else { return }
+        guard let body = contentView, let session = canvas.session, session.editor === self, let art = session.art
+        else { return }
         let area = body.bounds
-        let bar = session.bar
+        let bar = palette
         let stacked = area.width < actionWidth + bar.frame.width + 52
         let footer: CGFloat = stacked ? 108 : 64
         divider.frame = NSRect(x: 0, y: footer, width: area.width, height: 1)

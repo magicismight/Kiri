@@ -11,9 +11,14 @@ import UniformTypeIdentifiers
     var panels: [CanvasPanel] = []
     var editor: SnapshotEditor? { panels.first as? SnapshotEditor }
     var single: Display? {
-        didSet { preparedPreview = nil }
+        didSet {
+            preparedPreview = nil
+            preparedEditor = nil
+        }
     }
     var preparedPreview: PreviewCopy?
+    var previewPreparation: Task<Void, Never>?
+    var preparedEditor: SnapshotEditor?
     private(set) var windowBounds: CGRect?
     var limit: CGRect { editor?.sourceBounds ?? single?.rect.intersection(desktop) ?? desktop }
     var pointer = CGPoint.zero
@@ -101,6 +106,8 @@ import UniformTypeIdentifiers
     func finish() {
         guard !finished else { return }
         finished = true
+        preparedPreview = nil
+        preparedEditor = nil
         if field != nil { commitText(cancel: true) }
         if let monitor { NSEvent.removeMonitor(monitor) }
         for panel in panels {
@@ -144,6 +151,7 @@ import UniformTypeIdentifiers
             return area(a) < area(b)
         }
         guard let view = panel?.canvas else { return }
+        prepareSettledPreview()
         bar.isHidden = false
         bar.update()
         let screen = view.viewport
@@ -510,7 +518,7 @@ import UniformTypeIdentifiers
             }
             url = target
         }
-        let png = exportPNG(art)
+        let png = previewPNG(art, reuse: preparedPreview)
         if let url {
             App.shared.busy = true
             Task {

@@ -11,8 +11,31 @@ struct PreviewCopy {
 }
 
 extension Session {
+    private var settledSelection: Artwork? {
+        guard !finished, editor == nil, sourceURL == nil, !loading, gesture == nil, field == nil,
+            tool == .select, currentPanel?.isVisible == true else { return nil }
+        return art
+    }
+
+    func prepareSettledPreview() {
+        guard previewPreparation == nil, let art = settledSelection, preparedPreview?.matches(art) != true else { return }
+        previewPreparation = Task { [weak self] in
+            let png = self?.prepareIfIdle()
+            _ = await png?.bytes
+            // Coalesce intervening edits into a single export of the latest settled selection.
+            self?.previewPreparation = nil
+            self?.prepareSettledPreview()
+        }
+    }
+
+    private func prepareIfIdle() -> PNGExport? {
+        guard let art = settledSelection else { return nil }
+        preparePreview(art)
+        preparedEditor = snapshotEditor(on: currentPanel?.screen ?? NSScreen.main)
+        return preparedPreview?.png
+    }
+
     func preparePreview(_ art: Artwork) {
-        // The first click buys time for encoding without taking clipboard ownership.
         guard editor == nil, preparedPreview?.matches(art) != true else { return }
         preparedPreview = PreviewCopy(artwork: art, png: exportPNG(art))
     }

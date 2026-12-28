@@ -13,6 +13,12 @@ struct Gesture {
     let origin: CGPoint
     let original: Artwork?
     var straightStart: CGPoint?
+    var panned = false
+
+    var isDragging: Bool {
+        if case .pan = action { return panned }
+        return true
+    }
 }
 
 extension Session {
@@ -88,7 +94,7 @@ extension Session {
                     previewSelection()
                     return
                 }
-                if clicks == 1 { preparePreview(current) }
+                if clicks == 1, previewPreparation == nil { preparePreview(current) }
             }
         }
         let action: Gesture.Action
@@ -118,7 +124,10 @@ extension Session {
                         action = hit.labelRect.contains(p) ? .label : .move
                     }
                 } else {
-                    art?.selection = nil
+                    if current.selection != nil {
+                        art?.selection = nil
+                        refresh()
+                    }
                     action = .pan
                 }
             } else {
@@ -151,12 +160,15 @@ extension Session {
         }
         gesture = Gesture(action: action, origin: p, original: art)
         hover = nil
+        // A double-click starts as a possible pan. Keep the toolbar in place until the crop moves.
+        if gesture?.isDragging == false { return }
         if art != nil, editor == nil { bar.isHidden = true }
         redraw()
     }
 
     func drag(to point: CGPoint, shift: Bool = false) {
         guard let gesture else { return }
+        let oldCrop = art?.rect
         let oldDamage = dragBounds(gesture.action)
         pointer = point
         let a = gesture.origin
@@ -178,7 +190,13 @@ extension Session {
             guard let r = previous?.rect else { return }
             let dx = max(limit.minX - r.minX, min(limit.maxX - r.maxX, p.x - a.x))
             let dy = max(limit.minY - r.minY, min(limit.maxY - r.maxY, p.y - a.y))
-            art?.rect = r.offsetBy(dx: dx, dy: dy)
+            let moved = r.offsetBy(dx: dx, dy: dy)
+            guard art?.rect != moved else { return }
+            if !gesture.panned {
+                self.gesture?.panned = true
+                if editor == nil { bar.isHidden = true }
+            }
+            art?.rect = moved
         case .move:
             guard var moved = previous else { return }
             moved.moveSelection(dx: p.x - a.x, dy: p.y - a.y)
@@ -235,11 +253,12 @@ extension Session {
         }
         switch gesture.action {
         case .frame, .pan, .resize:
-            if let editor {
-                editor.updateDimensions()
-                redraw()
-                return
+            guard let art, oldCrop != art.rect else { return }
+            editor?.updateDimensions()
+            for panel in panels {
+                panel.canvas.updateCrop(from: oldCrop, to: art.rect, action: gesture.action, in: self)
             }
+            return
         default: break
         }
         if !panels.isEmpty && panels.allSatisfy({ $0.canvas.showPreview(gesture.action, in: self) }) { return }
@@ -301,9 +320,13 @@ extension Session {
     }
 
     func up(at p: CGPoint, shift: Bool = false) {
-        guard let gesture else { return }
         drag(to: p, shift: shift)
+        guard let gesture else { return }
         self.gesture = nil
+        if !gesture.isDragging {
+            prepareSettledPreview()
+            return
+        }
         let before = gesture.original
         if let draft {
             self.draft = nil

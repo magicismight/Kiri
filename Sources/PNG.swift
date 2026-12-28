@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import Synchronization
 import UniformTypeIdentifiers
 
 enum PNG {
@@ -17,32 +18,35 @@ enum PNG {
     }
 }
 
-final class PNGExport: @unchecked Sendable {
+final class PNGExport: Sendable {
     private let queue = DispatchQueue(label: "Kiri.PNG", qos: .userInitiated)
-    private var data: Data?  // Accessed only on queue.
+    private let result = Mutex<Data?>(nil)
+    var readyData: Data? { result.withLock { $0 } }
 
     init(render: @escaping @Sendable () -> CGImage?) {
         queue.async {
-            self.data = autoreleasepool { render().flatMap(PNG.encode) }
+            let data = autoreleasepool { render().flatMap(PNG.encode) }
+            self.result.withLock { $0 = data }
         }
     }
 
     var bytes: Data? {
         get async {
-            await withCheckedContinuation { continuation in
-                queue.async { continuation.resume(returning: self.data) }
+            if let readyData { return readyData }
+            return await withCheckedContinuation { continuation in
+                queue.async { continuation.resume(returning: self.readyData) }
             }
         }
     }
 
     // AppKit requires the promised bytes before a paste or drag callback returns.
-    func promisedData() -> Data? { queue.sync { data } }
+    func promisedData() -> Data? { readyData ?? queue.sync { readyData } }
 
     func save(to url: URL) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             queue.async {
                 do {
-                    guard let data = self.data else { throw CocoaError(.fileWriteUnknown) }
+                    guard let data = self.readyData else { throw CocoaError(.fileWriteUnknown) }
                     try data.write(to: url, options: .atomic)
                     continuation.resume()
                 } catch {

@@ -28,6 +28,59 @@ extension Smoke {
         return files[0]
     }
 
+    @MainActor private static func exerciseSettledPreview(_ source: URL) async throws {
+        let display = try AgentCLI.readPNG(source)
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let session = Session([display])
+        session.clipboard = board
+        let overlay = Overlay(display: display, session: session)
+        overlay.ignoresMouseEvents = true
+        overlay.level = .normal
+        overlay.alphaValue = 0
+        session.panels = [overlay]
+        overlay.orderBack(nil)
+        defer { session.finish() }
+        let generation = board.changeCount
+        let crop = display.rect.insetBy(dx: 25, dy: 30)
+        let corner = crop.handles[8]
+        let center = crop.handles[4]
+        session.down(at: crop.origin)
+        session.drag(to: corner)
+        precondition(session.previewPreparation == nil)
+        session.up(at: corner)
+        await session.previewPreparation?.value
+        guard let window = session.preparedEditor, let first = session.preparedPreview else { preconditionFailure() }
+        precondition(!window.isVisible && session.editor == nil && board.changeCount == generation)
+        session.down(at: center)
+        precondition(!session.bar.isHidden && session.gesture?.isDragging == false)
+        let shifted = CGPoint(x: center.x + 8, y: center.y + 6)
+        session.drag(to: shifted)
+        precondition(session.bar.isHidden && session.gesture?.isDragging == true && session.previewPreparation == nil)
+        session.up(at: shifted)
+        session.down(at: session.art!.rect.handles[8])
+        session.up(at: CGPoint(x: corner.x - 25, y: corner.y - 30))
+        session.pick(.redact)
+        let a = CGPoint(x: crop.minX + 40, y: crop.minY + 40)
+        session.down(at: a)
+        session.up(at: CGPoint(x: a.x + 40, y: a.y + 35))
+        await session.previewPreparation?.value
+        let result = session.preparedPreview!
+        precondition(result.png !== first.png && result.matches(session.art!))
+        precondition(window === session.preparedEditor && !window.isVisible)
+        let expected = PNG.encode(session.art!.render([display], window: nil)!)!
+        precondition(result.png.readyData == expected)
+        session.down(at: center)
+        session.up(at: center)
+        precondition(!session.bar.isHidden && session.previewPreparation == nil && board.changeCount == generation)
+        session.down(at: center, clicks: 2)
+        precondition(session.editor === window && window.copied?.png === result.png)
+        precondition(session.preparedEditor == nil && session.preparedPreview == nil)
+        precondition(board.data(forType: .png) == expected)
+        await Clipboard.pendingWrite(to: board)?.value
+        print("Passed settled crop preparation, pan, resize, redaction and immediate paste")
+    }
+
     @MainActor static func exercisePreview() async throws {
         let board = NSPasteboard.withUniqueName()
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -38,6 +91,7 @@ extension Smoke {
         }
         let source = dir.appendingPathComponent("input.png")
         try FileManager.default.copyItem(at: URL(fileURLWithPath: "docs/frame.png"), to: source)
+        try await exerciseSettledPreview(source)
         let original = try Data(contentsOf: source)
         let target = dir.appendingPathComponent("output.png")
         let viewport = CGRect(x: 55, y: 60, width: 754, height: 517)

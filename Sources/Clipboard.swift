@@ -28,17 +28,19 @@ private final class PNGProvider: NSObject, NSPasteboardItemDataProvider {
         writes[name]?.cancel()
         // An immediate paste must request this PNG, even while it is still encoding.
         let item = NSPasteboardItem()
-        let registered = item.setDataProvider(PNGProvider(png), forTypes: [.png])
+        let ready = png.readyData
+        let registered = ready.map { item.setData($0, forType: .png) }
+            ?? item.setDataProvider(PNGProvider(png), forTypes: [.png])
         if registered { board.clearContents() }
         let published = registered && board.writeObjects([item])
         let generation = board.changeCount
         writes[name] = Task {
-            let data = published ? await png.bytes : nil
+            if published, ready == nil { _ = await png.bytes }
             guard !Task.isCancelled else { return }
             writes[name] = nil
             guard board.changeCount == generation else { return completion(.superseded) }
-            // Fulfill only this item so it survives process exit without republishing it.
-            guard let data, item.setData(data, forType: .png) else { return completion(.failed) }
+            // Resolve the same provider as an immediate paste so the item survives app exit.
+            guard published, ready != nil || item.data(forType: .png) != nil else { return completion(.failed) }
             completion(.copied(generation))
         }
     }
