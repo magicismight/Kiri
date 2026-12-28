@@ -1,0 +1,45 @@
+# Shortcuts and tools
+
+Press **⌃⌘A** to start a capture. Click a window or drag over an area. Double-click the selection to copy it and open the preview.
+
+## Edit and share
+
+Drag an edge or a corner to change the crop. Switch between **Selection** and **Full image** to see the surrounding area without changing the crop. Drag an annotation to move it. To redirect an arrow, select it and drag either end.
+
+- **Copy** puts the latest PNG on the clipboard. If you edit after double-clicking, copy again before pasting.
+- Hold **Drag** beside **Copy** and drop the PNG into a website, another app or Finder. The preview stays open and the clipboard stays unchanged.
+- **⌘O** opens a saved PNG from Kiri’s main window. Marks already in a PNG are part of the image.
+
+| Shortcut | Action |
+| --- | --- |
+| ⌘A | Select the current display during capture, reset the crop in preview or select text while typing |
+| ⇧⌘A | Select all displays during capture |
+| ⌃A | Select all annotations on the canvas |
+| Arrow keys | Move selected annotations |
+| Delete | Remove selected annotations |
+| ⌘Z | Undo the last edit |
+| Esc | Clear the selection or leave the current tool |
+
+## Hide private details
+
+Press **B** and drag a black rectangle over private information **before double-clicking**. Check the exported PNG before sharing it.
+
+For a pixelated effect, press **M** and brush over an area. Hold **Shift** for a straight stroke. In the style menu, adjust the brush and block sizes or choose **Rectangle**. Press **V** to return to selection. Pixelation can leave details recognizable.
+
+## Open a screenshot from an agent
+
+Choose **Edit in Kiri** in the agent’s reply on the same Mac. The crop and marks stay editable even if the original window has changed. Copying, dragging or saving a PNG leaves the agent’s document unchanged.
+
+Keep the link and the `.kiri` document private. Both reveal the original image, including anything you covered up. Share the exported PNG.
+
+If the chat app blocks the link, ask the agent for the Terminal command to open it. If the document moved, changed or expired, ask for a new link.
+
+## Mac app
+
+Kiri requires Apple silicon and macOS 26 or later. Open the DMG and drag Kiri to Applications. The app isn’t notarized. If macOS blocks the first launch, see [Apple’s guidance](https://support.apple.com/en-us/102445).
+
+Kiri follows your Mac’s language preferences. Open Kiri to choose a language, change the capture shortcut or manage **Allow agent screenshots**. Use **•••** beside the shortcut or agent setting to undo or reset it. Only you can restore agent access or grant macOS screen recording permission.
+
+In Kiri 1.8, choose **Check for updates** to check for a newer release. The result stays until you quit Kiri. For a source installation, ask your agent to update the checkout and run the installer again.
+
+[Install or update with an agent](../.agents/skills/install-kiri/SKILL.md) · [Agent commands and settings](../.agents/skills/kiri-screenshot/SKILL.md)
