@@ -77,7 +77,10 @@ struct AgentError: Error {
         let output = [
             "format": "png or kiri", "path": "absolute path", "width": "pixels", "height": "pixels", "marks": "count",
         ]
-        let editable = output.merging(["preview": "PNG path for kiri only", "revision": "edit token for kiri only"]) {
+        let editable = output.merging([
+            "preview": "PNG path for kiri only", "revision": "edit token for kiri only",
+            "editURL": "Local kiri:// link for a person to edit this .kiri revision in Preview.",
+        ]) {
             _, new in new
         }
         let document = "Path to a .kiri directory"
@@ -371,11 +374,11 @@ struct AgentError: Error {
         try readPNG(CGImageSourceCreateWithURL(url as CFURL, nil))
     }
 
-    static func readPNG(_ data: Data) throws -> Display {
+    nonisolated static func readPNG(_ data: Data) throws -> Display {
         try readPNG(CGImageSourceCreateWithData(data as CFData, nil))
     }
 
-    private static func readPNG(_ candidate: CGImageSource?) throws -> Display {
+    nonisolated private static func readPNG(_ candidate: CGImageSource?) throws -> Display {
         let invalid = AgentError("invalid_image", "Expected a readable PNG of at most 128 megapixels.")
         guard let source = candidate,
             CGImageSourceGetType(source) == UTType.png.identifier as CFString,
@@ -392,10 +395,7 @@ struct AgentError: Error {
     static func render(_ image: CGImage, marks: [AgentMark]) throws -> CGImage {
         if marks.isEmpty { return image }
         let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
-        var artwork = Artwork(rect: rect)
-        for (index, item) in marks.enumerated() {
-            artwork.replace(try item.mark(in: rect, index: index))
-        }
+        let artwork = try Artwork(canvas: rect, marks: marks)
         guard let result = artwork.render([Display(rect: rect, scale: 1, image: image)], window: nil) else {
             throw AgentError("render_failed", "Could not render annotations.")
         }

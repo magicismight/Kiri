@@ -43,6 +43,7 @@
 "Already enabled? Remove Kiri from the list, then drag it back and turn it on." = "すでにオンですか？リストから Kiri を削除し、もう一度ドラッグしてオンにしてください。";
 "Turn on Kiri in Screen & System Audio Recording" = "「画面収録とシステムオーディオ録音」で Kiri をオンにしてください";
 "Couldn’t open the image" = "画像を開けませんでした";
+"Ask for a new edit link" = "新しい編集用リンクをリクエストしてください";
 "Choose a PNG up to 128 megapixels" = "1億2800万画素以下の PNG 画像を選択してください";
 
 "Preview" = "プレビュー";

@@ -18,7 +18,7 @@ extension AgentCLI {
         "default": "png",
         "png": "Choose for one-off screenshots and sharing. Marks are flattened. No extra files.",
         "kiri":
-            "Choose for follow-up edits or another session when keeping the unmarked pixels is appropriate. Use --format kiri or -o NAME.kiri. Give the next agent the directory path.",
+            "Use --format kiri for human review or later edits if keeping the original is appropriate. Offer editURL to the person. Give another agent the document path.",
         "selection":
             "An explicit --format must match the output extension. Use -o to keep a document beyond temporary storage.",
     ]
@@ -136,6 +136,10 @@ extension AgentCLI {
             ]
             response["related"] = ["inspect", "edit"]
         default: throw AgentError("invalid_arguments", "Unknown action.")
+        }
+        if ["capture", "annotate", "edit"].contains(name) {
+            response["handoff"] =
+                "A .kiri result includes a local editURL. Offer [Edit in Kiri](editURL) with that exact URL. Only the person opens it. The preview PNG is flat."
         }
         return response
     }

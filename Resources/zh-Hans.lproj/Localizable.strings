@@ -43,6 +43,7 @@
 "Already enabled? Remove Kiri from the list, then drag it back and turn it on." = "已启用？请从列表中移除 Kiri，再将它拖回列表并重新启用。";
 "Turn on Kiri in Screen & System Audio Recording" = "在“屏幕与系统录音”中启用 Kiri";
 "Couldn’t open the image" = "无法打开图片";
+"Ask for a new edit link" = "请让智能体重新生成编辑链接";
 "Choose a PNG up to 128 megapixels" = "请选择不超过 1.28 亿像素的 PNG 图片";
 
 "Preview" = "预览";

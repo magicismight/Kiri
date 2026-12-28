@@ -1,6 +1,6 @@
 ---
 name: kiri-screenshot
-description: Capture a macOS window, display, or region with Kiri, annotate a PNG, save or revise individual marks in .kiri documents, export PNGs, or configure the shortcut and agent screenshot access.
+description: Capture a macOS window, display, or region silently, annotate a PNG, offer an Edit in Kiri link for manual adjustments, revise marks in .kiri documents, export PNGs, or configure agent access.
 ---
 
 # Kiri
@@ -19,10 +19,13 @@ For live capture use the narrowest authorized target. Get the current window ID 
 
 ## Choose the output per task
 
-Choose the format for each task from the person's instructions and the likelihood of later edits. Both `capture` and `annotate` accept `--format png|kiri`. When in doubt, use PNG. Skip format questions and preference changes for routine screenshots.
+Both `capture` and `annotate` accept `--format png|kiri`. Choose per task. Keep capture silent and leave the clipboard alone.
 
-- For one-off screenshots, quick explanations and sharing, omit the flag. Kiri writes one flat PNG. Leave existing originals intact. Skip extra copies, `.kiri` directories and separate marks JSON. A person can open a PNG with **⌘O** in Kiri.
-- For repeated review, individual mark edits or a handoff to another session, use `--format kiri -o review.kiri` when retaining the source is appropriate. A `.kiri` output path alone selects this format. Without `-o`, the result is temporary. The directory includes the original pixels, even under marks. Keep it private and share an exported PNG unless the person requests the document.
+- When the person will review, adjust or drag the image into another app, use `--format kiri` if retaining the original is appropriate. Return the `preview` PNG and a link labeled **Edit in Kiri** targeting the exact `editURL` from the latest result. Localize the label. Only the person opens the link. Never launch the editor automatically.
+- The link opens this revision on the same Mac with editable marks. Copy, drag or save exports a PNG. If the client blocks custom links, show the person `open 'URL'` with the actual URL for Terminal. Never invent a URL from a path. If the CLI omits `editURL`, offer the PNG.
+
+- For a flat image or a screenshot for the agent’s own use, omit the flag. Kiri writes one PNG. Leave existing originals intact. Skip extra copies, `.kiri` directories and separate marks JSON. A person can open a PNG with **⌘O** in Kiri.
+- For repeated edits or another session, use `--format kiri -o review.kiri`. A `.kiri` output path alone selects this format. Without `-o`, the result is temporary. The directory includes the original pixels, even under marks. Keep it and its edit link private. For sensitive material, deliver only a flattened, redacted PNG.
 
 Use the exact supplied PNG or captured PNG for `annotate`. Measure from the top left in original pixels. Pass `--marks -` with a JSON array on stdin. Optional unique IDs such as `"id":"save"` make edits easier. Kiri assigns missing IDs for documents.
 

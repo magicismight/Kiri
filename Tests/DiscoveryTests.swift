@@ -22,6 +22,9 @@ extension Smoke {
             let example = detailed["example"] as! [String]
             precondition(example.first == name && detailed["action"] as? String == name)
             precondition(detailed["result"] != nil && detailed["effects"] != nil)
+            if ["capture", "annotate", "edit"].contains(name) {
+                precondition((detailed["result"] as? AgentCLI.Object)?["editURL"] != nil)
+            }
             precondition(detailed["actions"] == nil)
             let live = name == "capture" || name == "windows"
             precondition((detailed["requires"] as? [String])?.isEmpty == !live)

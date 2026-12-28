@@ -1,9 +1,7 @@
 import AppKit
 import CryptoKit
 
-// A CLI document is a directory. Only source.png and marks.json are authoritative.
-// The preview can be discarded. Never use it as the input of an edit or export.
-@MainActor struct KiriDocument {
+struct KiriDocument: Sendable {
     private struct Manifest: Codable {
         let schemaVersion: Int
         let sourceSHA256: String
@@ -81,8 +79,10 @@ import CryptoKit
         marks = info.marks
     }
 
-    func inspect(at url: URL) throws -> AgentCLI.Object {
-        let display = try AgentCLI.readPNG(source)
+    func display() throws -> Display { try AgentCLI.readPNG(source) }
+
+    @MainActor func inspect(at url: URL) throws -> AgentCLI.Object {
+        let display = try display()
         for (index, item) in marks.enumerated() {
             _ = try item.mark(in: display.rect, index: index)
         }
@@ -93,11 +93,11 @@ import CryptoKit
         ]
     }
 
-    func render() async throws -> (AgentCLI.Object, Data) {
-        try await AgentCLI.encode(AgentCLI.readPNG(source), marks: marks, live: false)
+    @MainActor func render() async throws -> (AgentCLI.Object, Data) {
+        try await AgentCLI.encode(display(), marks: marks, live: false)
     }
 
-    func write(to url: URL) async throws -> AgentCLI.Object {
+    @MainActor func write(to url: URL) async throws -> AgentCLI.Object {
         var (result, preview) = try await render()
         let manager = FileManager.default
         let staging = url.deletingLastPathComponent().appendingPathComponent(".kiri-\(UUID().uuidString)")
@@ -122,6 +122,7 @@ import CryptoKit
         result["format"] = "kiri"
         result["revision"] = revision
         result["preview"] = url.appendingPathComponent("preview.png").path
+        result["editURL"] = try? EditLink.issue(for: url, revision: revision).absoluteString
         return result
     }
 

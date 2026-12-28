@@ -51,15 +51,6 @@ import ScreenCaptureKit
         } else {
             Task.detached(priority: .utility) { SkillRegistration.registerIfNeeded() }
         }
-        let defaults = UserDefaults.standard
-        if status != noErr || !register(shortcut) {
-            showPreferences()
-        } else if CGPreflightScreenCaptureAccess() {
-            if !login { showPreferences() }
-        } else if !login || !defaults.bool(forKey: "shownSigningHelp") {
-            requestAccess(retry: defaults.bool(forKey: "welcomed"))
-            defaults.set(true, forKey: "shownSigningHelp")
-        }
         NotificationCenter.default.addObserver(
             self, selector: #selector(screenChanged), name: NSApplication.didChangeScreenParametersNotification,
             object: nil)
@@ -67,6 +58,18 @@ import ScreenCaptureKit
             self, selector: #selector(localeChanged), name: NSLocale.currentLocaleDidChangeNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(screenChanged), name: NSWorkspace.screensDidSleepNotification, object: nil)
+        let defaults = UserDefaults.standard
+        let registered = status == noErr && register(shortcut)
+        // AppKit can deliver an edit URL before didFinishLaunching.
+        guard !busy, session == nil else { return }
+        if !registered {
+            showPreferences()
+        } else if CGPreflightScreenCaptureAccess() {
+            if !login { showPreferences() }
+        } else if !login || !defaults.bool(forKey: "shownSigningHelp") {
+            requestAccess(retry: defaults.bool(forKey: "welcomed"))
+            defaults.set(true, forKey: "shownSigningHelp")
+        }
     }
 
     @objc private func localeChanged() {
@@ -118,17 +121,46 @@ import ScreenCaptureKit
             let screen = preferences?.screen ?? NSScreen.main, let first = NSScreen.screens.first
         else { return }
         do {
-            let editor = try Session(file: url, viewport: screen.frame.flip(first.frame.height))
-            preferences?.orderOut(nil)
-            permission?.orderOut(nil)
-            session = editor
-            editor.show(on: screen)
+            present(try Session(file: url, viewport: screen.frame.flip(first.frame.height)), on: screen)
         } catch {
             let alert = NSAlert()
             alert.messageText = L("Couldn’t open the image")
             alert.informativeText = L("Choose a PNG up to 128 megapixels")
             alert.runModal()
         }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard urls.count == 1, let link = EditLink(urls[0]), !busy, application.modalWindow == nil else { return }
+        if let session {
+            application.activate()
+            (session.editor ?? session.currentPanel)?.makeKeyAndOrderFront(nil)
+            return
+        }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let review = try await Task.detached(priority: .userInitiated) { try link.load() }.value
+                guard session == nil, let screen = preferences?.screen ?? NSScreen.main else { return }
+                let editor = Session([review.display], sourceURL: review.file)
+                editor.art = try Artwork(canvas: review.display.rect, marks: review.marks)
+                present(editor, on: screen)
+            } catch {
+                application.activate()
+                let alert = NSAlert()
+                alert.messageText = L("Couldn’t open the image")
+                alert.informativeText = L("Ask for a new edit link")
+                alert.runModal()
+            }
+        }
+    }
+
+    private func present(_ editor: Session, on screen: NSScreen) {
+        preferences?.orderOut(nil)
+        permission?.orderOut(nil)
+        session = editor
+        editor.show(on: screen)
     }
 
     func quit() {

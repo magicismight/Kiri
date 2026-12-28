@@ -43,6 +43,7 @@
 "Already enabled? Remove Kiri from the list, then drag it back and turn it on." = "هل Kiri مفعّل بالفعل؟ أزله من القائمة ثم اسحبه إليها مجددًا وفعّله.";
 "Turn on Kiri in Screen & System Audio Recording" = "فعّل Kiri في «تسجيل الشاشة وصوت النظام»";
 "Couldn’t open the image" = "تعذّر فتح الصورة";
+"Ask for a new edit link" = "اطلب رابط تعديل جديدًا";
 "Choose a PNG up to 128 megapixels" = "اختر صورة PNG لا تتجاوز دقتها ١٢٨ ميغابكسل";
 
 "Preview" = "معاينة";

@@ -35,6 +35,14 @@ To export the selection with your latest edits, hold **Drag** next to **Copy** a
 
 Click **Take screenshot** or close the window and use your shortcut anytime. Kiri keeps running in the background. To mark up a saved PNG, reopen Kiri and press **⌘O**. Existing marks in a PNG are part of the image.
 
+## Hand a screenshot to a person
+
+Run `kiri capture --front --format kiri` to take a screenshot without opening a window or changing the clipboard. To mark up an existing image, add `--format kiri` to the annotation command as shown below.
+
+Show the returned `preview` and link **Edit in Kiri** to the exact `editURL`. Clicking it opens the preview window with each mark editable. Adjust the crop or move an arrow, then drag the PNG into an upload area. Copy, drag and save leave the agent’s document unchanged.
+
+The `kiri://edit/…` link is local to this Mac. If the chat app blocks custom links, run `open 'URL'` in Terminal with the returned URL. Links stop working if the document moves, changes or temporary storage is cleared. Keep edit links private. They give access to the original pixels, including covered areas.
+
 ## Keep marks editable in the CLI
 
 For a one-off screenshot, `kiri capture` and `kiri annotate` write a single PNG by default. For a review that may continue in another session, an agent can choose `--format kiri` or give the output a `.kiri` extension. The choice applies to that command only. Use `-o` to keep the result beyond temporary storage.
@@ -53,7 +61,7 @@ kiri export v2.kiri -o final.png
 
 Each `.kiri` directory contains the unmarked `source.png`, versioned `marks.json` and a rendered `preview.png`. Move the whole directory to continue elsewhere. Kiri assigns IDs to marks that lack one. Each edit writes a new directory and keeps the previous version. Use `kiri edit --help --json` for adding and deleting marks. Reading, editing and exporting a document work offline without screen access.
 
-Keep the directory private if the original contains sensitive information. Share the exported PNG. The Mac editor opens PNGs, including previews, with the existing marks flattened.
+Share the exported PNG. Opening a PNG directly, including `preview.png`, keeps the existing marks flattened.
 
 ## Configure Kiri
 

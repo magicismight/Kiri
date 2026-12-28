@@ -8,7 +8,13 @@
 <key>CFBundleIconFile</key><string>Kiri.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>1.8</string>
-<key>CFBundleVersion</key><string>27</string>
+<key>CFBundleVersion</key><string>28</string>
+<key>CFBundleURLTypes</key>
+<array><dict>
+    <key>CFBundleURLName</key><string>io.github.magicismight.Kiri.edit</string>
+    <key>CFBundleTypeRole</key><string>Editor</string>
+    <key>CFBundleURLSchemes</key><array><string>kiri</string></array>
+</dict></array>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSUIElement</key><true/>
 <key>KiriProtectsActiveCapture</key><true/>

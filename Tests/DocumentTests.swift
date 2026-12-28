@@ -26,6 +26,7 @@ extension Smoke {
         let flat = try run(annotate + ["-o", file("one-off.png").path])
         let entries = try manager.contentsOfDirectory(atPath: dir.path)
         precondition(flat["format"] as? String == "png" && flat["revision"] == nil && entries.count == 2)
+        precondition(flat["editURL"] == nil)
         let first = file("first.kiri")
         try reject(annotate + ["--format", "png", "-o", first.path], "invalid_output")
         try reject(["capture", "--format", "kiri", "-o", file("bad.png").path], "invalid_output")
@@ -33,6 +34,18 @@ extension Smoke {
         try reject(annotate + ["--format", "kiri", "--format", "png"], "invalid_arguments")
         let temporary = try run(annotate + ["--format", "kiri"])
         let temporaryDoc = URL(fileURLWithPath: temporary["path"] as! String)
+        let temporaryLink = URL(string: temporary["editURL"] as! String)!
+        let review = try EditLink(temporaryLink)!.load()
+        precondition(review.file.path == temporaryDoc.path && review.marks.count == 2)
+        precondition(temporaryLink.scheme == "kiri" && temporaryLink.host == "edit")
+        precondition(UUID(uuidString: temporaryLink.lastPathComponent) != nil)
+        for invalid in [
+            "kiri://edit?path=/tmp/some.kiri", "kiri://edit/../../test", "kiri://capture/\(temporaryLink.lastPathComponent)",
+            "file:///\(temporaryLink.lastPathComponent)", temporaryLink.absoluteString + "?action=copy",
+            temporaryLink.absoluteString + "#other", "kiri://edit/a/\(temporaryLink.lastPathComponent)",
+        ] {
+            precondition(EditLink(URL(string: invalid)!) == nil)
+        }
         precondition(temporaryDoc.pathExtension == "kiri" && temporaryDoc.lastPathComponent.hasPrefix("Kiri-"))
         precondition(temporaryDoc.deletingLastPathComponent().path == manager.temporaryDirectory.path)
         defer { try? manager.removeItem(at: temporaryDoc) }
@@ -48,6 +61,8 @@ extension Smoke {
 
         let input = file("next session.kiri")
         try manager.moveItem(at: first, to: input)
+        let priorLink = EditLink(URL(string: receipt["editURL"] as! String)!)!
+        precondition((try? priorLink.load()) == nil)
         try manager.removeItem(at: source)
         let inspected = try run(["inspect", input.path, "--json"])
         let revision = inspected["revision"] as! String
@@ -68,6 +83,11 @@ extension Smoke {
         precondition(!manager.fileExists(atPath: output.path))
         try manager.removeItem(at: input.appendingPathComponent("preview.png"))
         let edited = try run(patch + [#"{"to":[420,300]}"#])
+        let newLink = EditLink(URL(string: edited["editURL"] as! String)!)!
+        let opened = try newLink.load()
+        precondition(opened.marks[0].to == [420, 300])
+        try manager.copyItem(at: output, to: first)
+        precondition((try? priorLink.load()) == nil)
         let second = try run(["inspect", output.path])
         let next = second["revision"] as! String
         let updated = second["marks"] as! [[String: Any]]

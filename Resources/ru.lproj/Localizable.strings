@@ -43,6 +43,7 @@
 "Already enabled? Remove Kiri from the list, then drag it back and turn it on." = "Доступ уже включён? Удалите Kiri из списка, перетяните обратно и включите доступ.";
 "Turn on Kiri in Screen & System Audio Recording" = "Включите Kiri в разделе «Запись экрана и системного аудио»";
 "Couldn’t open the image" = "Не удалось открыть изображение";
+"Ask for a new edit link" = "Попросите новую ссылку для редактирования";
 "Choose a PNG up to 128 megapixels" = "Выберите изображение PNG с разрешением до 128 мегапикселей";
 
 "Preview" = "Просмотр";

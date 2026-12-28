@@ -1,5 +1,15 @@
 import AppKit
 
+extension Artwork {
+    @MainActor init(canvas: CGRect, marks: [AgentMark]) throws {
+        self.init(rect: canvas)
+        for (index, item) in marks.enumerated() {
+            replace(try item.mark(in: canvas, index: index))
+        }
+        selection = nil
+    }
+}
+
 // All geometry is local to the output PNG, independent of the display scale.
 struct AgentMark: Codable, Sendable {
     let type: String

@@ -140,4 +140,5 @@ mv "$job" "$agent"
 trap - EXIT
 launchctl bootstrap "$domain" "$agent" || fail agent_unavailable "Kiri was copied. Check login items and rerun ./install.sh."
 /bin/bash Resources/links.sh install >&2
+xcrun swift Resources/Register.swift "$app" >&2 || fail registration_failed "Open Kiri in Applications to register edit links."
 verify_installation "$effect"
