@@ -3,6 +3,7 @@ import AppKit
 // All geometry is local to the output PNG, independent of the display scale.
 struct AgentMark: Codable, Sendable {
     let type: String
+    var id: String?
     var rect, from, to, at: [CGFloat]?
     var points: [[CGFloat]]?
     var text, style, pattern, arrowheads, color, background, border: String?

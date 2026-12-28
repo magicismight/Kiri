@@ -4,6 +4,7 @@ import Security
 // No paths, file reads, CLI arguments or synthetic input cross the XPC boundary.
 enum AgentRequest: Codable, Sendable {
     case status
+    case config(ConfigRequest)
     case windows(String?)
     case capture(AgentCLI.Target, native: Bool, marks: [AgentMark])
 }

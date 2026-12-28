@@ -1,6 +1,22 @@
 import AppKit
 
 extension Smoke {
+    static func runCLI(_ cli: URL, _ args: [String], exit: Int32 = 0) throws -> [String: Any] {
+        let process = Process()
+        process.executableURL = cli
+        process.arguments = args
+        let pipe = Pipe()
+        if exit == 0 { process.standardOutput = pipe } else { process.standardError = pipe }
+        try process.run()
+        let bytes = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        let body = try JSONSerialization.jsonObject(with: bytes) as! [String: Any]
+        precondition(
+            process.terminationStatus == exit && body["ok"] as? Bool == (exit == 0),
+            "\(args.first ?? "") \(body)")
+        return body
+    }
+
     // Opt-in end-to-end check against the installed app. Only capture our synthetic window.
     @MainActor static func exerciseAgent() async throws {
         let missing = "io.github.magicismight.Kiri.test.\(UUID().uuidString)"
@@ -17,19 +33,7 @@ extension Smoke {
         defer { try? FileManager.default.removeItem(at: dir) }
         let cli = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/kiri")
         func run(_ args: [String], exit: Int32 = 0) throws -> [String: Any] {
-            let process = Process()
-            process.executableURL = cli
-            process.arguments = args
-            let pipe = Pipe()
-            if exit == 0 { process.standardOutput = pipe } else { process.standardError = pipe }
-            try process.run()
-            let bytes = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            let body = try JSONSerialization.jsonObject(with: bytes) as! [String: Any]
-            precondition(
-                process.terminationStatus == exit && body["ok"] as? Bool == (exit == 0),
-                "\(args.first ?? "") \(body)")
-            return body
+            try runCLI(cli, args, exit: exit)
         }
         let status = try run(["status"])
         guard status["screenCapture"] as? Bool == true && status["agentEnabled"] as? Bool == true else {
@@ -59,6 +63,8 @@ extension Smoke {
         let listed = try run(["windows", "--app", "smoke"])["windows"] as! [[String: Any]]
         let ownFrame = listed.first { ($0["id"] as? Int) == window.windowNumber }?["frame"] as? [Double]
         let capture = try run(target + ["-o", file.path])
+        let files = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        precondition(capture["format"] as? String == "png" && files == [file.lastPathComponent])
         print("Window", capture["width"]!, capture["height"]!, capture["scale"]!)
         precondition(ownFrame?.count == 4)
         guard capture["width"] as? Int == 400 && capture["height"] as? Int == 220 else {
@@ -69,6 +75,16 @@ extension Smoke {
         let updated = try Data(contentsOf: annotated)
         let preserved = try Data(contentsOf: file)
         precondition(original == preserved && updated != original && result["marks"] as? Int == 5)
+        let document = dir.appendingPathComponent("capture.kiri")
+        let receipt = try run(target + ["--format", "kiri", "--marks", marks, "-o", document.path])
+        precondition(receipt["marks"] as? Int == 5 && receipt["scale"] as? Int == 1 && receipt["origin"] != nil)
+        let reopened = try run(["inspect", document.path])
+        let items = reopened["marks"] as! [[String: Any]]
+        precondition(items.count == 5 && items.allSatisfy { $0["id"] != nil })
+        let clean = try Data(contentsOf: document.appendingPathComponent("source.png"))
+        let preview = try Data(contentsOf: document.appendingPathComponent("preview.png"))
+        precondition(clean == original && preview != clean)
+        print("Passed editable window capture with a clean source and five marks")
         let native = try run(
             target + ["--native", "--marks", marks, "-o", dir.appendingPathComponent("native.png").path])
         let scale = Int(window.backingScaleFactor)

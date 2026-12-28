@@ -9,14 +9,32 @@ struct AgentError: Error {
     static let codes: [String: Int32] = [
         "service_unavailable": 1, "capture_failed": 1, "render_failed": 1,
         "invalid_arguments": 2, "invalid_region": 2, "invalid_marks": 2, "invalid_image": 2, "invalid_output": 2,
-        "image_too_large": 2,
-        "permission_required": 3, "agent_disabled": 3, "no_display": 4, "window_not_found": 4, "window_changed": 4,
-        "display_not_found": 4,
+        "image_too_large": 2, "invalid_document": 2, "mark_not_found": 4,
+        "permission_required": 3, "agent_disabled": 3, "approval_required": 3,
+        "no_display": 4, "window_not_found": 4, "window_changed": 4, "display_not_found": 4,
         "output_exists": 5, "write_failed": 5,
+        "stale_revision": 6, "shortcut_unavailable": 6, "nothing_to_undo": 6, "shortcut_busy": 6,
     ]
     var exitCode: Int32 { Self.codes[code] ?? 1 }
+    var humanAction: [String: Any]? {
+        switch code {
+        case "agent_disabled", "approval_required":
+            return [
+                "kind": "app_access", "key": "agentEnabled", "location": "Kiri → Allow Agent Screenshots",
+                "recheck": ["status"],
+            ]
+        case "permission_required":
+            return [
+                "kind": "system_permission", "key": "screenCapture",
+                "location": "System Settings → Privacy & Security → Screen & System Audio Recording → Kiri",
+                "recheck": ["status"],
+            ]
+        default: return nil
+        }
+    }
     var data: Data {
-        let error: [String: Any] = ["kind": code, "message": message, "exit_code": exitCode]
+        var error: [String: Any] = ["kind": code, "message": message, "exit_code": exitCode]
+        error["humanAction"] = humanAction
         return try! JSONSerialization.data(
             withJSONObject: ["ok": false, "error": error] as [String: Any],
             options: [.sortedKeys, .withoutEscapingSlashes])
@@ -27,14 +45,9 @@ struct AgentError: Error {
     }
 }
 
-// Each invocation is isolated from the interactive app, its shortcut and the clipboard.
+// Only explicit configuration requests can change preferences in the running app.
 @MainActor enum AgentCLI {
     typealias Object = [String: Any]
-
-    static var enabled: Bool {
-        get { !UserDefaults.standard.bool(forKey: "agentCaptureDisabled") }
-        set { UserDefaults.standard.set(!newValue, forKey: "agentCaptureDisabled") }
-    }
 
     static func handles(_ arguments: [String]) -> Bool {
         if (CommandLine.arguments[0] as NSString).lastPathComponent == "kiri" { return true }
@@ -64,11 +77,22 @@ struct AgentError: Error {
         return root.flatMap { Bundle(url: $0) } ?? .main
     }
 
-    static var version: String { appBundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev" }
+    static var version: String {
+        appBundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+    }
     static var build: String { appBundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "dev" }
 
     static var schema: Object {
-        let output = ["path": "absolute PNG path", "width": "pixels", "height": "pixels", "marks": "count"]
+        let formats: Object = [
+            "--format": ["png", "kiri"], "--output": "New .png file or .kiri directory. Also accepts -o.",
+        ]
+        let output = [
+            "format": "png or kiri", "path": "absolute path", "width": "pixels", "height": "pixels", "marks": "count",
+        ]
+        let editable = output.merging(["preview": "PNG path for kiri only", "revision": "edit token for kiri only"]) {
+            _, new in new
+        }
+        let document = "Path to a .kiri directory"
         let line: Object = [
             "from": "[x,y]", "to": "[x,y]",
             "optional": ["text", "style", "pattern", "arrowheads", "size", "background"],
@@ -76,9 +100,26 @@ struct AgentError: Error {
         return [
             "name": "kiri", "version": version, "schemaVersion": 1, "format": "json",
             "commands": [
+                "config": [
+                    "settings": Setting.allCases.map(\.specification),
+                    "operations": [
+                        "list", "get KEY", "set KEY VALUE --rev N", "reset KEY --rev N", "undo KEY --rev N",
+                    ],
+                    "--rev": "Current revision of this setting from config get. Required for every edit.",
+                    "result": [
+                        "settings": "List of settings for list.",
+                        "setting": "Saved choice, source, value, effective value, revision, canUndo and pending steps.",
+                        "setting.humanAction": "If blocked, the app or system decision needed for agent capture.",
+                        "changed": "Whether the saved choice changed. Edits include action and inputRevision.",
+                    ],
+                ] as Object,
                 "status": [
                     "result": [
-                        "version": "string", "build": "string", "screenCapture": "boolean", "agentEnabled": "boolean",
+                        "version": "string", "build": "string",
+                        "screenCapture": "boolean, read-only macOS permission",
+                        "agentEnabled": "boolean, Kiri access setting",
+                        "agentCaptureReady": "boolean, requires both agentEnabled and screenCapture",
+                        "humanAction": "If blocked, kind, key, location and recheck for agent capture.",
                         "shortcut": "string", "shortcutRegistered": "boolean",
                     ]
                 ],
@@ -93,13 +134,34 @@ struct AgentError: Error {
                         "--all": "flag",
                     ],
                     "default": "primary display",
-                    "optional": ["--native": "flag", "--marks": "array or -", "--output": "new PNG"],
-                    "result": output.merging(["origin": "[x,y]", "scale": "pixels per point"]) { _, v in v },
+                    "optional": formats.merging(["--native": "flag", "--marks": "array or -"]) { _, v in v },
+                    "result": editable.merging(["origin": "[x,y]", "scale": "pixels per point"]) { _, v in v },
                 ],
                 "annotate": [
                     "input": "PNG path", "required": ["--marks": "array or -"],
-                    "optional": ["--output": "new PNG"],
-                    "result": output.merging(["input": "source PNG path"]) { _, v in v },
+                    "optional": formats,
+                    "result": editable.merging(["input": "source PNG path"]) { _, v in v },
+                ],
+                "inspect": [
+                    "input": document,
+                    "result": [
+                        "format": "kiri", "path": "absolute path", "schemaVersion": "document version",
+                        "width": "pixels", "height": "pixels", "marks": "ordered array with stable IDs",
+                        "revision": "pass this token to edit --rev",
+                    ],
+                ],
+                "edit": [
+                    "input": document,
+                    "required": ["--rev": "token from inspect", "--output": "new .kiri directory (-o)"],
+                    "operations": ["--id ID --patch OBJECT", "--id ID --delete", "--add ARRAY"],
+                    "result": editable.merging([
+                        "format": "kiri", "input": document, "inputRevision": "previous revision",
+                    ]) { _, v in v },
+                ],
+                "export": [
+                    "input": document, "optional": ["--output": "new PNG (-o)"],
+                    "result": output.merging(["format": "png", "input": document, "inputRevision": "document revision"])
+                    { _, v in v },
                 ],
             ] as Object,
             "marks": [
@@ -109,6 +171,7 @@ struct AgentError: Error {
                 "pen": ["points": "[[x,y],...]"],
             ] as Object,
             "options": [
+                "id": "Optional unique .kiri mark ID matching [A-Za-z0-9][A-Za-z0-9._-]{0,63}. Generated if omitted.",
                 "style": ["straight", "elbow", "curve"],
                 "pattern": LinePattern.allCases.map(\.rawValue),
                 "arrowheads": Arrowheads.allCases.map(\.rawValue),
@@ -122,6 +185,7 @@ struct AgentError: Error {
             "output": [
                 "stdout": "one JSON result", "stderr": "JSON error.kind and error.message",
                 "defaultPath": "private temporary PNG", "overwrite": false,
+                "formats": formatHelp,
             ] as Object,
             "errors": AgentError.codes,
         ]
@@ -141,6 +205,8 @@ struct AgentError: Error {
         case "status":
             guard args.isEmpty else { throw usage }
             return try await AgentBridge.send(.status).0
+        case "config":
+            return try await AgentBridge.send(.config(try ConfigRequest.parse(args))).0
         case "displays":
             guard args.isEmpty else { throw usage }
             return [
@@ -157,6 +223,7 @@ struct AgentError: Error {
                 filter = name
             }
             return try await AgentBridge.send(.windows(filter)).0
+        case "inspect", "edit", "export": return try await documentCommand(command, args)
         case "capture", "annotate": break
         default: throw usage
         }
@@ -167,6 +234,7 @@ struct AgentError: Error {
             input = file(name)
         }
         var output: URL?
+        var format: OutputFormat?
         var target: Target?
         var native = false
         var marks: [AgentMark]?
@@ -175,11 +243,14 @@ struct AgentError: Error {
             case "--output", "-o":
                 guard output == nil, let path = args.popFirst(), !path.isEmpty else { throw usage }
                 output = file(path)
+            case "--format":
+                guard format == nil, let value = args.popFirst(), let choice = OutputFormat(rawValue: value) else {
+                    throw AgentError("invalid_arguments", "Choose --format png or --format kiri once.")
+                }
+                format = choice
             case "--marks":
                 guard marks == nil, let value = args.popFirst() else { throw usage }
-                guard value != "-" || isatty(STDIN_FILENO) == 0 else { throw usage }
-                let data = value == "-" ? FileHandle.standardInput.readData(ofLength: 1_048_577) : Data(value.utf8)
-                marks = try AgentMark.parse(data)
+                marks = try AgentMark.parse(jsonArgument(value))
             case "--native" where input == nil && !native: native = true
             default:
                 guard input == nil, target == nil else { throw usage }
@@ -202,46 +273,49 @@ struct AgentError: Error {
         guard input == nil || marks?.isEmpty == false else {
             throw AgentError("invalid_marks", "annotate requires at least one mark.")
         }
-        let url =
-            output
-            ?? FileManager.default.temporaryDirectory.appendingPathComponent("Kiri-\(UUID().uuidString).png")
-        guard url.pathExtension.lowercased() == "png" else {
-            throw AgentError("invalid_output", "Use a .png output path.")
-        }
-        guard !FileManager.default.fileExists(atPath: url.path) else {
-            throw AgentError("output_exists", "Choose a new output path.")
-        }
+        let choice = format ?? (output?.pathExtension.lowercased() == "kiri" ? .kiri : .png)
+        let url = try choice.destination(output)
+        // A working document needs the clean pixels from this exact capture. Draw its marks locally.
+        let renderedMarks = choice == .png ? (marks ?? []) : []
         let result: Object
         let png: Data
         if let input {
-            (result, png) = try await encode(readPNG(input), marks: marks ?? [], live: false)
+            (result, png) = try await encode(readPNG(input), marks: renderedMarks, live: false)
         } else {
             let (info, data) = try await AgentBridge.send(
-                .capture(target ?? .primary, native: native, marks: marks ?? []))
+                .capture(target ?? .primary, native: native, marks: renderedMarks))
             guard let data else { throw AgentError("capture_failed", "No image returned.") }
             (result, png) = (info, data)
         }
-        do { try png.write(to: url, options: .withoutOverwriting) } catch {
-            throw AgentError(
-                "write_failed", "Could not create \(url.path). Choose a new path in a writable directory.")
-        }
         var response = result
-        response["path"] = url.path
+        if choice == .kiri {
+            let document = try KiriDocument(source: png, marks: marks ?? [])
+            response.merge(try await document.write(to: url)) { _, new in new }
+        } else {
+            try writePNG(png, to: url)
+            response["path"] = url.path
+            response["format"] = choice.rawValue
+        }
         if let input { response["input"] = input.path }
         return response
     }
 
     static func respond(to request: AgentRequest) async throws -> (Object, Data?) {
         switch request {
+        case .config(let request):
+            if case .edit(.shortcut, _, _) = request, App.shared.preferences?.isRecordingShortcut == true {
+                throw AgentError("shortcut_busy", "Finish recording the shortcut in Kiri, then read it again.")
+            }
+            let result = try App.shared.configuration.respond(to: request)
+            if case .edit(let key, _, _) = request { App.shared.preferences?.refresh(key) }
+            return (result, nil)
         case .status:
-            return (
-                [
-                    "version": version, "build": build,
-                    "screenCapture": CGPreflightScreenCaptureAccess(), "agentEnabled": enabled,
-                    "shortcut": App.shared.shortcut.name, "shortcutRegistered": App.shared.hotkey != nil,
-                ],
-                nil
-            )
+            var result = App.shared.configuration.captureAccess.status
+            result["version"] = version
+            result["build"] = build
+            result["shortcut"] = App.shared.shortcut.name
+            result["shortcutRegistered"] = App.shared.hotkey != nil
+            return (result, nil)
         case .windows(let filter):
             try requireAccess()
             let matches = WindowTarget.visible().filter { target in
@@ -265,7 +339,7 @@ struct AgentError: Error {
         }
     }
 
-    private static func encode(_ source: Display, marks: [AgentMark], live: Bool) async throws -> (Object, Data) {
+    static func encode(_ source: Display, marks: [AgentMark], live: Bool) async throws -> (Object, Data) {
         let image = try render(source.image, marks: marks)
         guard let png = await Task.detached(priority: .userInitiated, operation: { PNG.encode(image) }).value
         else {
@@ -279,13 +353,36 @@ struct AgentError: Error {
         return (result, png)
     }
 
-    private static func file(_ name: String) -> URL {
+    static func file(_ name: String) -> URL {
         URL(fileURLWithPath: (name as NSString).expandingTildeInPath).standardizedFileURL
     }
 
+    static func jsonArgument(_ value: String) throws -> Data {
+        guard value == "-" else { return Data(value.utf8) }
+        guard isatty(STDIN_FILENO) == 0 else {
+            throw AgentError("invalid_arguments", "Pipe JSON to standard input when using -.")
+        }
+        return FileHandle.standardInput.readData(ofLength: 1_048_577)
+    }
+
+    static func writePNG(_ png: Data, to url: URL) throws {
+        do { try png.write(to: url, options: .withoutOverwriting) } catch {
+            throw AgentError(
+                "write_failed", "Could not create \(url.path). Choose a new path in a writable directory.")
+        }
+    }
+
     static func readPNG(_ url: URL) throws -> Display {
+        try readPNG(CGImageSourceCreateWithURL(url as CFURL, nil))
+    }
+
+    static func readPNG(_ data: Data) throws -> Display {
+        try readPNG(CGImageSourceCreateWithData(data as CFData, nil))
+    }
+
+    private static func readPNG(_ candidate: CGImageSource?) throws -> Display {
         let invalid = AgentError("invalid_image", "Expected a readable PNG of at most 128 megapixels.")
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+        guard let source = candidate,
             CGImageSourceGetType(source) == UTType.png.identifier as CFString,
             let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
             let width = props[kCGImagePropertyPixelWidth] as? Int,
@@ -333,15 +430,7 @@ extension AgentCLI {
         }
     }
     static func requireAccess() throws {
-        guard enabled else {
-            throw AgentError("agent_disabled", "Allow Agent Screenshots is off in Kiri settings.")
-        }
-        guard CGPreflightScreenCaptureAccess() else {
-            throw AgentError(
-                "permission_required",
-                "Enable Screen & System Audio Recording for Kiri in System Settings, then retry. Annotating an existing PNG needs no screen access."
-            )
-        }
+        if let blocker = App.shared.configuration.captureAccess.blocker { throw blocker }
     }
 
     struct Plan {

@@ -2,8 +2,15 @@ import AppKit
 
 @main struct Smoke {
     @MainActor static func main() throws {
+        if CommandLine.arguments.dropFirst().first == "--cli" {
+            Task { await AgentCLI.run(Array(CommandLine.arguments.dropFirst(2))) }
+            CFRunLoopRun()
+            return
+        }
         _ = NSApplication.shared
         try exerciseDiscovery()
+        try exerciseConfiguration()
+        try exerciseDocuments()
         if CommandLine.arguments.contains("--agent") || CommandLine.arguments.contains("--handoff")
             || CommandLine.arguments.contains("--review")
         {
@@ -97,17 +104,36 @@ import AppKit
         precondition(Shortcut.from(shortcutEvent) == .standard)
         let settings = ShortcutPanel()
         let standardHeight = settings.frame.height
+        let controls = settings.contentView!.subviews
+        let capture = controls.first { $0.accessibilityIdentifier() == "kiri.capture.now" } as! NSButton
+        precondition(capture.action == #selector(ShortcutPanel.shoot) && capture.keyEquivalent == "\r")
+        precondition(!controls.contains { $0.accessibilityIdentifier() == "kiri.open" })
+        func checkStartupPanel() {
+            for (name, text) in [("running", "installed and running"), ("close", "close this window")] {
+                let label = controls.first { $0.accessibilityIdentifier() == "kiri.status.\(name)" } as! NSTextField
+                precondition(!label.isHidden && label.stringValue.contains(text))
+                precondition(label.intrinsicContentSize.width <= label.frame.width)
+                precondition(settings.contentView!.bounds.contains(label.frame))
+                precondition(!controls.contains { $0 !== label && !$0.isHidden && $0.frame.intersects(label.frame) })
+            }
+            precondition(capture.frame.minY > settings.record.frame.maxY)
+            precondition(settings.detail.isHidden || settings.record.frame.minY >= settings.detail.frame.maxY)
+        }
         func visibleLink(_ name: String) -> Bool {
             settings.contentView!.subviews.contains {
                 $0.accessibilityIdentifier() == "kiri.shortcut.\(name)" && !$0.isHidden
             }
         }
         precondition(!visibleLink("keyboard") && settings.retry.isHidden)
+        checkStartupPanel()
         settings.update(conflict: .standard)
+        checkStartupPanel()
         precondition(visibleLink("keyboard") && !settings.retry.isHidden && settings.frame.height > standardHeight)
         settings.begin()
+        checkStartupPanel()
         precondition(!visibleLink("keyboard") && settings.retry.isHidden)
         settings.update(conflict: nil)
+        checkStartupPanel()
         precondition(settings.frame.height == standardHeight && settings.detail.isHidden)
         let permission = PermissionPanel()
         let overlay = Overlay(display: screen, session: s)
@@ -139,7 +165,10 @@ import AppKit
         s.select(CGRect(x: -705, y: 36, width: 620, height: 260))
         try exerciseSelection(s)
         if CommandLine.arguments.contains("--preview") {
-            for (name, view) in [("permission", permission.contentView!), ("overlay", overlay.canvas)] {
+            for (name, view) in [
+                ("permission", permission.contentView!), ("overlay", overlay.canvas), ("settings", settings.contentView!),
+            ] {
+                view.layoutSubtreeIfNeeded()
                 let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
                 view.cacheDisplay(in: view.bounds, to: rep)
                 try rep.representation(using: .png, properties: [:])!.write(

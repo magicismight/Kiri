@@ -7,6 +7,16 @@ extension Smoke {
         let commands = AgentCLI.schema["commands"] as! AgentCLI.Object
         precondition(Set(actions.keys) == Set(commands.keys))
         precondition(root["examples"] == nil && root["inputs"] == nil)
+        for name in ["capture", "annotate"] {
+            let detail = try AgentCLI.discover([name, "--marks", "-", "--format", "kiri", "--help"])!
+            let formats = detail["formats"] as! AgentCLI.Object
+            let options = (detail["inputs"] as! AgentCLI.Object)["optional"] as! AgentCLI.Object
+            precondition(formats["default"] as? String == "png" && formats["kiri"] != nil)
+            precondition(options["--format"] as? [String] == ["png", "kiri"])
+            precondition((detail["related"] as! [String]).contains("inspect"))
+            let example = detail["example"] as! [String]
+            precondition(!example.contains("--format") && example.last?.hasSuffix(".png") == true)
+        }
         for name in actions.keys {
             let detailed = try AgentCLI.discover([name, "--help"])!
             let example = detailed["example"] as! [String]
@@ -42,6 +52,10 @@ extension Smoke {
         } catch let error as AgentError {
             precondition(error.code == "invalid_arguments")
         }
-        print("Passed progressive help for five actions and five annotation types")
+        let config = try AgentCLI.discover(["config", "set", "agentEnabled", "true", "--help"])!
+        let keys = (config["inputs"] as! AgentCLI.Object)["settings"] as! [AgentCLI.Object]
+        precondition(keys.compactMap { $0["key"] as? String } == ["shortcut", "agentEnabled"])
+        precondition(keys.allSatisfy { $0["default"] != nil && $0["allowed"] != nil && $0["saved"] == nil })
+        print("Passed progressive help for \(actions.count) actions and \(topics.count) annotation types")
     }
 }

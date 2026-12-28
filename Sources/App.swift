@@ -7,7 +7,12 @@ import ScreenCaptureKit
 #endif
 @MainActor final class App: NSObject, NSApplicationDelegate {
     static let shared = App()
-    var shortcut = Shortcut.read()
+    var shortcut = Configuration.savedShortcut(in: .standard) ?? .standard
+    lazy var configuration = Configuration(
+        defaults: .standard,
+        register: { [unowned self] in self.register($0) },
+        activeShortcut: { [unowned self] in self.hotkey == nil ? nil : self.shortcut },
+        screenAccess: { CGPreflightScreenCaptureAccess() })
     var preferences: ShortcutPanel?
     var hotkey: EventHotKeyRef?
     var session: Session?
@@ -63,7 +68,7 @@ import ScreenCaptureKit
         session?.finish()
     }
 
-    func register(_ proposed: Shortcut) -> Bool {
+    private func register(_ proposed: Shortcut) -> Bool {
         if hotkey != nil && proposed == shortcut { return true }
         var candidate: EventHotKeyRef?
         let id = EventHotKeyID(signature: 0x4b69_7269, id: proposed.code ^ (proposed.modifiers << 8))
@@ -75,7 +80,6 @@ import ScreenCaptureKit
         if let hotkey { UnregisterEventHotKey(hotkey) }
         hotkey = candidate
         shortcut = proposed
-        UserDefaults.standard.set(try? JSONEncoder().encode(proposed), forKey: "shortcut")
         return true
     }
 
@@ -120,6 +124,7 @@ import ScreenCaptureKit
 
     func applicationDidBecomeActive(_ notification: Notification) {
         permission?.dismissIfGranted()
+        if preferences?.isVisible == true { preferences?.refresh(.agentEnabled) }
         preferences?.retryIfNeeded()
     }
 
