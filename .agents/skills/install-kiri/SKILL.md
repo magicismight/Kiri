@@ -9,6 +9,8 @@ Use the requested revision of [magicismight/Kiri](https://github.com/magicismigh
 
 ## Install
 
+Opening Kiri from Applications after a DMG install registers both skills for Codex and Claude Code. The source installer also sets up the `kiri` command and the login service for live agent capture and settings.
+
 Run `./install.sh` once from the checkout as the signed-in Mac user. It checks prerequisites, tests, builds, signs, registers and verifies Kiri. A matching installation reuses the running app. For inspection only, use `./install.sh --check`. For verification only, use `./install.sh --verify`.
 
 Use the client’s approval flow for the installer if sandboxed. It needs access to the user’s Applications folder, login Keychain, LaunchAgents, CLI and skill directories, and local XPC. Reuse the local signing identity. Let the person handle any Keychain prompt. Preserve conflicting files and wait for an active capture to finish.

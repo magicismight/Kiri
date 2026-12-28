@@ -8,8 +8,8 @@ Kiri is a macOS screenshot app for people and their agents. Capture once, then t
 
 Kiri requires a Mac with Apple silicon and macOS 26 or later.
 
-- **Mac app** — Open the DMG and drag Kiri to Applications. This build isn’t notarized. If macOS blocks the first launch, see [Apple’s guidance](https://support.apple.com/en-us/102445).
-- **Mac app with agent support** — [Install with an agent](.agents/skills/install-kiri/SKILL.md) or run `./install.sh` from a source checkout. This also sets up the `kiri` command, background capture service and skills for Codex and Claude Code.
+- **Mac app** — Open the DMG and drag Kiri to Applications. On first launch, Kiri registers the `install-kiri` and `kiri-screenshot` skills for Codex and Claude Code. Existing skills with those names stay in place. This build isn’t notarized. If macOS blocks the first launch, see [Apple’s guidance](https://support.apple.com/en-us/102445).
+- **Mac app with live agent capture** — [Install with an agent](.agents/skills/install-kiri/SKILL.md) or run `./install.sh` from a source checkout. This registers both skills and sets up the `kiri` command and background capture service.
 
 Click **Check for updates** in the main window to check GitHub for a newer stable release. The result stays until you quit Kiri. If an update is available, click **View update** to open the release page. If you installed Kiri with agent support, update your source checkout and run `./install.sh` again.
 

@@ -9,6 +9,7 @@ import AppKit
         }
         _ = NSApplication.shared
         try exerciseDiscovery()
+        try exerciseSkillRegistration()
         try exerciseConfiguration()
         try exerciseDocuments()
         exerciseReleases()

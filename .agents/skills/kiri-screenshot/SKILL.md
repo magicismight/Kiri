@@ -7,6 +7,8 @@ description: Capture a macOS window, display, or region with Kiri, annotate a PN
 
 Use `~/.local/bin/kiri` after checking that it links to `~/Applications/Kiri.app/Contents/MacOS/Kiri`. If another tool owns that name, use the verified `cli` path in Kiri’s installation receipt. The examples abbreviate the path to `kiri`. Output is JSON.
 
+For a DMG install, use the executable in the Kiri app that contains this skill, normally `/Applications/Kiri.app/Contents/MacOS/Kiri`. PNG annotation and document editing work directly. Live capture, window listing, status and configuration require the login service from `install-kiri`.
+
 Start with `kiri --help --json` if the action is unknown. For a known action read just its help, such as `kiri capture --help` or `kiri annotate --help`. Look up a specific mark with `kiri help marks arrow`. Older versions expose `kiri schema`.
 
 For settings, use `kiri config --help --json` and `kiri config get KEY --json` for `shortcut` or `agentEnabled`. For an authorized edit, use `kiri config set KEY VALUE --rev N --json` with that setting’s revision. Use `undo KEY` to restore the previous choice or `reset KEY` to follow the default, each with the current `--rev N`. Verify `saved`, `effective` and any `pending` step. On conflict, reread the setting before retrying. Only the person can re-enable agent screenshots in Kiri.

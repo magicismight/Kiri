@@ -45,7 +45,11 @@ import ScreenCaptureKit
                 return noErr
             }, 1, &spec, nil, nil)
         let login = CommandLine.arguments.contains("--login")
-        if login { agent = AgentBridge() }
+        if login {
+            agent = AgentBridge()
+        } else {
+            Task.detached(priority: .utility) { SkillRegistration.registerIfNeeded() }
+        }
         let defaults = UserDefaults.standard
         if status != noErr || !register(shortcut) {
             showPreferences()

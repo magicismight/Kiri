@@ -18,6 +18,23 @@ links verify
 links install
 links verify
 
+dir="$HOME/.agents/skills/kiri-screenshot"
+unlink "$dir"
+bundled="/Applications/Kiri.app/Contents/Resources/Skills/kiri-screenshot"
+ln -s "$bundled" "$dir"
+links check
+[[ "$(readlink "$dir")" == "$bundled" ]]
+if links verify 2>/dev/null; then exit 1; fi
+links install
+links verify
+[[ "$(readlink "$dir")" == "$app/Resources/Skills/kiri-screenshot" ]]
+unlink "$dir"
+ln -s "$HOME/custom" "$dir"
+if links install 2>/dev/null; then exit 1; fi
+[[ "$(readlink "$dir")" == "$HOME/custom" ]]
+unlink "$dir"
+links install
+
 for name in install-kiri kiri-screenshot; do
     for root in .agents .claude; do
         dir="$HOME/$root/skills/$name"
