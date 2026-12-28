@@ -50,6 +50,22 @@ extension Smoke {
             AgentMark(type: "mosaic", points: [[48,60], [48,60]], width: 20),
         ])
         precondition(PNG.encode(rendered)! == PNG.encode(fromCLI)!)
+        source.setFillColor(gray: 1, alpha: 1)
+        source.fill(rect)
+        let white = source.makeImage()!
+        let background = Display(rect: rect, scale: 1, image: white)
+        let masks = MaskRenderer(Artwork(rect: rect), layers: [background])
+        // Simulate a partially covered pixel at the edge of the horizontal stroke.
+        let edge = CGContext(
+            data: nil, width: 144, height: 96, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+        edge.setFillColor(gray: 1, alpha: 1)
+        edge.fill(rect)
+        edge.setFillColor(gray: 0.5, alpha: 1)
+        edge.fill(CGRect(x: 0, y: line.bounds.minY, width: rect.width, height: 1))
+        source.clip(to: rect, mask: edge.makeImage()!)
+        masks.draw(line, in: source)
+        precondition(source.makeImage()!.dataProvider!.data! as Data == white.dataProvider!.data! as Data)
         s.undo()
         precondition(s.isPaintingMosaic && s.art?.marks == [line])
         s.redo()

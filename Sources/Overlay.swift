@@ -161,8 +161,8 @@ import AppKit
                 }
             case .text: NSCursor.iBeam.set()
             case .mosaic where session.isPaintingMosaic:
-                let diameter = session.brushSize / (session.editor?.canvasUnit ?? 1)
-                if brushCursor?.image.size.width != diameter + 4 {
+                let diameter = max(2, (session.brushSize / (session.editor?.canvasUnit ?? 1)).rounded())
+                if brushCursor?.image.size.width != diameter {
                     brushCursor = Self.makeBrushCursor(diameter)
                 }
                 brushCursor?.set()
@@ -174,18 +174,14 @@ import AppKit
     }
 
     private static func makeBrushCursor(_ diameter: CGFloat) -> NSCursor {
-        let side = diameter + 4
-        let image = NSImage(size: CGSize(width: side, height: side), flipped: false) { rect in
-            let ring = NSBezierPath(ovalIn: rect.insetBy(dx: 2, dy: 2))
-            NSColor.white.setStroke()
-            ring.lineWidth = 3
-            ring.stroke()
-            NSColor.black.setStroke()
+        let image = NSImage(size: CGSize(width: diameter, height: diameter), flipped: false) { rect in
+            let ring = NSBezierPath(ovalIn: rect.insetBy(dx: 0.5, dy: 0.5))
+            NSColor.systemGray.setStroke()
             ring.lineWidth = 1
             ring.stroke()
             return true
         }
-        return NSCursor(image: image, hotSpot: CGPoint(x: side / 2, y: side / 2))
+        return NSCursor(image: image, hotSpot: CGPoint(x: diameter / 2, y: diameter / 2))
     }
     private func location(_ event: NSEvent) -> CGPoint {
         let local = convert(event.locationInWindow, from: nil)

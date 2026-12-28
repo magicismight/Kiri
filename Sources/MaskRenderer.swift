@@ -42,9 +42,11 @@ final class MaskRenderer {
             context.addPath(mark.brushPath)
             context.clip()
         }
-        context.fill(cover(region))
         let sample = mark.isMosaicBrush ? crop : region
-        guard mark.tool == .mosaic, let image = grid(for: mark, in: sample) else { return }
+        guard mark.tool == .mosaic, let image = grid(for: mark, in: sample) else {
+            context.fill(cover(region))
+            return
+        }
 
         let destination = cover(sample)
         context.interpolationQuality = .none
