@@ -18,7 +18,6 @@
 "No updates available" = "Güncelleme yok";
 "%@ is available" = "%@ kullanıma hazır";
 "View update" = "Güncellemeyi görüntüle";
-"Check again after %@" = "%@ sonrasında tekrar denetleyin";
 "Couldn’t check for updates" = "Güncellemeler denetlenemedi";
 "Default" = "Saptanmış";
 "Custom" = "Özel";

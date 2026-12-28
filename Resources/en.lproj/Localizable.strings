@@ -18,7 +18,6 @@
 "No updates available" = "No updates available";
 "%@ is available" = "%@ is available";
 "View update" = "View update";
-"Check again after %@" = "Check again after %@";
 "Couldn’t check for updates" = "Couldn’t check for updates";
 "Default" = "Default";
 "Custom" = "Custom";

@@ -18,7 +18,6 @@
 "No updates available" = "لا توجد تحديثات متاحة";
 "%@ is available" = "يتوفر الآن %@";
 "View update" = "عرض التحديث";
-"Check again after %@" = "تحقق مرة أخرى بعد الساعة %@";
 "Couldn’t check for updates" = "تعذر التحقق من وجود تحديثات";
 "Default" = "افتراضي";
 "Custom" = "مخصص";

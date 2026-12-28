@@ -216,7 +216,6 @@ private extension SettingValue {
     }
 
     func present() {
-        if !isVisible { updates.prepareForDisplay() }
         update(conflict: App.shared.hotkey == nil ? (conflict ?? App.shared.shortcut) : nil)
         if !isVisible { center() }
         NSApp.activate()

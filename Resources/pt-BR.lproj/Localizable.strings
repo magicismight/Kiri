@@ -18,7 +18,6 @@
 "No updates available" = "Nenhuma atualização disponível";
 "%@ is available" = "%@ está disponível";
 "View update" = "Ver atualização";
-"Check again after %@" = "Verifique novamente após %@";
 "Couldn’t check for updates" = "Não foi possível buscar atualizações";
 "Default" = "Padrão";
 "Custom" = "Personalizado";

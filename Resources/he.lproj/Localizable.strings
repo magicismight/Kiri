@@ -18,7 +18,6 @@
 "No updates available" = "אין עדכונים זמינים";
 "%@ is available" = "הגרסה %@ זמינה";
 "View update" = "הצגת העדכון";
-"Check again after %@" = "אפשר לבדוק שוב אחרי %@";
 "Couldn’t check for updates" = "לא ניתן לבדוק אם יש עדכונים";
 "Default" = "ברירת מחדל";
 "Custom" = "מותאם אישית";

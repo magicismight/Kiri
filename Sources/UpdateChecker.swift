@@ -4,7 +4,6 @@ struct UpdateChecker: Sendable {
     enum Result: Equatable, Sendable {
         case current
         case available(version: String, page: URL)
-        case rateLimited(until: Date)
         case failed
     }
 
@@ -15,7 +14,6 @@ struct UpdateChecker: Sendable {
     }
 
     private static let releases = URL(string: "https://github.com/magicismight/Kiri/releases")!
-    static let latestPage = releases.appending(path: "latest")
 
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -34,21 +32,9 @@ struct UpdateChecker: Sendable {
         request.setValue("Kiri", forHTTPHeaderField: "User-Agent")
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("2026-03-10", forHTTPHeaderField: "X-GitHub-Api-Version")
-        guard let (data, response) = try? await fetch(request), let http = response as? HTTPURLResponse else {
-            return .failed
-        }
-        if http.statusCode == 403 || http.statusCode == 429 {
-            if let delay = http.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init), delay > 0 {
-                return .rateLimited(until: Date().addingTimeInterval(Double(delay)))
-            }
-            if http.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0",
-                let reset = http.value(forHTTPHeaderField: "X-RateLimit-Reset").flatMap(Int.init)
-            {
-                return .rateLimited(until: Date(timeIntervalSince1970: Double(reset)))
-            }
-            return .rateLimited(until: Date().addingTimeInterval(60))
-        }
-        guard http.statusCode == 200 else { return .failed }
+        guard let (data, response) = try? await fetch(request),
+            (response as? HTTPURLResponse)?.statusCode == 200
+        else { return .failed }
         return result(for: data)
     }
 

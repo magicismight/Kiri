@@ -35,82 +35,57 @@ import AppKit
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func prepareForDisplay() {
-        guard case .checked(let result) = state else { return }
-        if case .rateLimited(let until) = result, until > Date() { return }
-        state = .idle
-    }
-
-    private var releasePage: URL? {
-        switch state {
-        case .checked(.available(_, let page)): page
-        case .checked(.rateLimited): UpdateChecker.latestPage
-        default: nil
-        }
-    }
-
     @objc private func performAction() {
-        if let page = releasePage {
-            open(page)
-            return
-        }
-        guard task == nil else { return }
-        state = .checking
-        task = Task { [weak self, checker] in
-            let result = await checker.check()
-            self?.finish(result)
-        }
-    }
-
-    private func finish(_ result: UpdateChecker.Result) {
-        task = nil
-        state = .checked(result)
-        if case .rateLimited(let until) = result {
-            Task { [weak self] in
-                try await Task.sleep(for: .seconds(max(0, until.timeIntervalSinceNow)))
-                if self?.state == .checked(result) { self?.state = .idle }
+        switch state {
+        case .idle:
+            state = .checking
+            task = Task { [weak self, checker] in
+                let result = await checker.check()
+                self?.state = .checked(result)
+                self?.task = nil
             }
+        case .checked(.available(_, let page)):
+            open(page)
+        case .checking, .checked(.current), .checked(.failed):
+            break
         }
     }
 
     func localize() {
         UILayout.orient(message)
         UILayout.orient(button)
-        let title: String
         let installed = L10n.leftToRight("Kiri \(checker.installed)")
+        var action: (title: String, id: String)?
         switch state {
-        case .idle, .checking:
+        case .idle:
             message.stringValue = installed
-            title = state == .checking ? L("Checking…") : L("Check for updates")
+            action = (L("Check for updates"), "kiri.updates.check")
+        case .checking:
+            message.stringValue = installed + " · " + L("Checking…")
         case .checked(.current):
-            message.stringValue = L("No updates available")
-            title = L("Check for updates")
+            message.stringValue = installed + " · " + L("No updates available")
+        case .checked(.failed):
+            message.stringValue = installed + " · " + L("Couldn’t check for updates")
         case .checked(.available(let version, _)):
             message.stringValue = L("%@ is available", L10n.leftToRight("Kiri \(version)"))
-            title = L("View update")
-        case .checked(.rateLimited(let until)):
-            let time = until.formatted(.dateTime.hour().minute().second().locale(Locale(identifier: L10n.code)))
-            message.stringValue = L("Check again after %@", time)
-            title = L("View update")
-        case .checked(.failed):
-            message.stringValue = L("Couldn’t check for updates")
-            title = L("Retry")
+            action = (L("View update"), "kiri.updates.release")
         }
-        button.isEnabled = state != .checking
-        button.attributedTitle = NSAttributedString(string: title, attributes: [
-            .font: NSFont.systemFont(ofSize: 12),
-            .foregroundColor: button.isEnabled ? NSColor.linkColor : NSColor.disabledControlTextColor,
-        ])
-        button.setAccessibilityLabel(title)
-        button.setAccessibilityIdentifier(releasePage == nil ? "kiri.updates.check" : "kiri.updates.release")
+        button.isHidden = action == nil
+        button.isEnabled = action != nil
+        if let action {
+            button.attributedTitle = NSAttributedString(
+                string: action.title, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.linkColor])
+            button.setAccessibilityLabel(action.title)
+            button.setAccessibilityIdentifier(action.id)
+        }
         needsLayout = true
     }
 
     override func layout() {
         super.layout()
         let width = bounds.width
-        let buttonWidth = ceil(button.attributedTitle.size().width) + 6
-        let textWidth = max(1, width - buttonWidth - 12)
+        let buttonWidth = button.isHidden ? 0 : ceil(button.attributedTitle.size().width) + 6
+        let textWidth = button.isHidden ? width : max(1, width - buttonWidth - 12)
         let textHeight = message.wrappedHeight(width: textWidth)
         separator.frame = NSRect(x: 0, y: bounds.height - 1, width: width, height: 1)
         message.frame = UILayout.frame(

@@ -31,71 +31,43 @@ extension Smoke {
 
     @MainActor static func exerciseUpdateChecks() async {
         let data = release("v1.10")
-        for status in [404, 500] {
-            let checker = UpdateChecker(installed: "1.9") { request in
-                let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
-                return (data, response)
+        let page = URL(string: "https://github.com/magicismight/Kiri/releases/tag/v1.10")!
+        for status in [200, 403, 404, 429, 500, nil] {
+            let checker = UpdateChecker(installed: "1.10") { request in
+                guard let status else { throw URLError(.notConnectedToInternet) }
+                return (data, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
             }
-            let result = await checker.check()
-            precondition(result == .failed)
+            let row = UpdateRow(checker: checker, open: { _ in preconditionFailure() })
+            let button = row.button
+            precondition(row.state == .idle && button.isEnabled)
+            precondition(button.sendAction(button.action, to: button.target))
+            precondition(row.state == .checking && button.isHidden)
+            let pending = row.task
+            _ = button.sendAction(button.action, to: button.target)
+            precondition(row.task == pending)
+            await pending?.value
+            let expected = UpdateRow.State.checked(status == 200 ? .current : .failed)
+            precondition(row.state == expected && button.isHidden)
+            row.localize()
+            _ = button.sendAction(button.action, to: button.target)
+            precondition(row.state == expected && row.task == nil && button.isHidden)
         }
-        let reset = Int(Date().timeIntervalSince1970) + 3600
-        let limited = UpdateChecker(installed: "1.9") { request in
-            let fields = ["X-RateLimit-Remaining": "0", "X-RateLimit-Reset": String(reset)]
-            return (data, HTTPURLResponse(url: request.url!, statusCode: 403, httpVersion: nil, headerFields: fields)!)
+        let checker = UpdateChecker(installed: "1.9") { request in
+            precondition(request.url?.absoluteString == "https://api.github.com/repos/magicismight/Kiri/releases/latest")
+            precondition(request.httpMethod == "GET" && request.httpBody == nil)
+            precondition(request.value(forHTTPHeaderField: "Authorization") == nil)
+            return (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         }
-        var fallback: URL?
-        let limitedRow = UpdateRow(checker: limited, open: { fallback = $0 })
-        let action = limitedRow.button
-        precondition(action.sendAction(action.action, to: action.target))
-        await limitedRow.task?.value
-        limitedRow.prepareForDisplay()
-        precondition(limitedRow.state == .checked(.rateLimited(until: Date(timeIntervalSince1970: Double(reset)))))
-        precondition(fallback == nil && action.sendAction(action.action, to: action.target))
-        precondition(fallback?.absoluteString == "https://github.com/magicismight/Kiri/releases/latest")
-        limitedRow.state = .checked(.rateLimited(until: .distantPast))
-        limitedRow.prepareForDisplay()
-        precondition(limitedRow.state == .idle)
-        let throttled = UpdateChecker(installed: "1.9") { request in
-            let fields = ["Retry-After": "120"]
-            return (data, HTTPURLResponse(url: request.url!, statusCode: 429, httpVersion: nil, headerFields: fields)!)
-        }
-        let start = Date()
-        guard case .rateLimited(let until) = await throttled.check() else { preconditionFailure() }
-        precondition(until >= start.addingTimeInterval(120) && until <= Date().addingTimeInterval(120))
-        actor Requests {
-            var count = 0
-            func fetch(_ request: URLRequest, data: Data) throws -> (Data, URLResponse) {
-                count += 1
-                precondition(request.url?.absoluteString == "https://api.github.com/repos/magicismight/Kiri/releases/latest")
-                precondition(request.httpMethod == "GET" && request.httpBody == nil)
-                precondition(request.value(forHTTPHeaderField: "Authorization") == nil)
-                if count == 1 { throw URLError(.notConnectedToInternet) }
-                return (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
-            }
-        }
-        let requests = Requests()
-        let checker = UpdateChecker(installed: "1.9") { try await requests.fetch($0, data: data) }
         var opened: URL?
         let row = UpdateRow(checker: checker, open: { opened = $0 })
         let button = row.button
-        precondition(row.task == nil && row.state == .idle && button.isEnabled)
         precondition(button.sendAction(button.action, to: button.target))
-        precondition(row.state == .checking && !button.isEnabled)
-        _ = button.sendAction(button.action, to: button.target)
         await row.task?.value
-        precondition(row.state == .checked(.failed) && button.isEnabled)
-        precondition(button.sendAction(button.action, to: button.target))
         row.localize()
-        await row.task?.value
-        let page = URL(string: "https://github.com/magicismight/Kiri/releases/tag/v1.10")!
         precondition(row.state == .checked(.available(version: "1.10", page: page)) && opened == nil)
-        precondition(button.accessibilityIdentifier() == "kiri.updates.release")
+        precondition(!button.isHidden && button.accessibilityIdentifier() == "kiri.updates.release")
         precondition(button.sendAction(button.action, to: button.target))
-        let count = await requests.count
-        precondition(opened == page && row.task == nil && count == 2)
-        row.prepareForDisplay()
-        precondition(row.state == .idle && button.accessibilityIdentifier() == "kiri.updates.check")
-        print("Passed update requests, retry, concurrent clicks and manual release navigation")
+        precondition(opened == page && row.task == nil)
+        print("Passed one check per launch, network errors and manual release navigation")
     }
 }

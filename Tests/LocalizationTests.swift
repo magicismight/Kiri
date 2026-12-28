@@ -62,10 +62,12 @@ extension Smoke {
             let updates = panel.updates
             let release = UpdateChecker.Result.available(
                 version: "12.34.56", page: URL(string: "https://github.com/magicismight/Kiri/releases/tag/v12.34.56")!)
-            for state in [UpdateRow.State.checking, .checked(.current), .checked(release), .checked(.failed),
-                          .checked(.rateLimited(until: .distantFuture)), .idle] {
+            for state in [UpdateRow.State.checking, .checked(.current), .checked(release), .checked(.failed), .idle] {
                 updates.state = state
                 checkLayout(updates)
+                let actionable = state == .idle || state == .checked(release)
+                precondition(updates.button.isHidden == !actionable && updates.button.isEnabled == actionable)
+                guard actionable else { continue }
                 precondition(updates.button.attributedTitle.size().width <= updates.button.frame.width, code)
                 precondition((updates.button.frame.midX < updates.message.frame.midX) == rtl, code)
             }

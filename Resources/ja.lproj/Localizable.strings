@@ -18,7 +18,6 @@
 "No updates available" = "利用可能なアップデートはありません";
 "%@ is available" = "%@ が利用可能です";
 "View update" = "アップデートを表示";
-"Check again after %@" = "%@ 以降にもう一度確認してください";
 "Couldn’t check for updates" = "アップデートを確認できませんでした";
 "Default" = "デフォルト";
 "Custom" = "カスタム";

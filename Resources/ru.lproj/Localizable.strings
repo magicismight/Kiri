@@ -18,7 +18,6 @@
 "No updates available" = "Обновлений нет";
 "%@ is available" = "Доступна версия %@";
 "View update" = "Посмотреть обновление";
-"Check again after %@" = "Проверьте снова после %@";
 "Couldn’t check for updates" = "Не удалось проверить обновления";
 "Default" = "По умолчанию";
 "Custom" = "Своё значение";
