@@ -1,8 +1,9 @@
 import AppKit
 
 extension Smoke {
-    @MainActor static func exerciseSelectAll(_ screen: Display) {
-        let s = Session([screen])
+    @MainActor static func exerciseSelectAll(_ screen: Display, _ other: Display) {
+        let s = Session([screen, other])
+        s.panels = s.screens.map { Overlay(display: $0, session: s) }
         defer { s.finish() }
         func key(_ text: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) -> Bool {
             let event = NSEvent.keyEvent(
@@ -10,8 +11,12 @@ extension Smoke {
                 context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!
             return s.key(event)
         }
-        s.select(screen.rect)
-        precondition(key("a", 0, .control) && s.tool == .select && s.art?.selection == nil)
+        precondition(key("a", 0, .control) && s.art == nil)
+        precondition(key("a", 0, .command) && s.art?.rect == s.currentPanel?.canvas.viewport)
+        precondition(s.art?.rect != s.desktop && s.past.isEmpty)
+        let crop = screen.rect.insetBy(dx: 30, dy: 30)
+        s.select(crop)
+        precondition(key("a", 0, .control) && s.art?.rect == crop && s.art?.selection == nil)
         precondition(key("a", 0) && s.tool == .arrow)
         let p = CGPoint(x: screen.rect.minX + 70, y: screen.rect.minY + 70)
         let box = Mark(tool: .box, color: .blue, width: 4, fontSize: 18,
@@ -25,9 +30,19 @@ extension Smoke {
         s.put(arrow)
         let original = s.art!
         let count = s.past.count
+        precondition(!key("a", 0, [.command, .control]) && s.art?.rect == crop)
+        precondition(!key("a", 0, [.command, .option]) && s.art?.rect == crop)
+        precondition(key("a", 0, .command) && s.art?.rect == s.currentPanel?.canvas.viewport)
+        precondition(s.art?.marks == original.marks && s.art?.selection == nil && s.past.count == count + 1)
+        precondition(key("A", 0, [.command, .shift]) && s.art?.rect == s.desktop)
+        precondition(key("A", 0, [.command, .shift]) && s.past.count == count + 2)
+        s.undo()
+        s.undo()
+        precondition(s.art?.rect == crop && s.art?.marks == original.marks && s.future.count == 2)
         s.pick(.pen)
         precondition(key("\u{1}", 0, .control))
-        precondition(s.tool == .select && s.art?.selection == .all && s.past.count == count)
+        precondition(s.tool == .select && s.art?.selection == .all && s.art?.rect == crop)
+        precondition(s.past.count == count && s.future.count == 2)
         let before = original.render([screen], window: nil)!
         let selected = s.art!.render([screen], window: nil)!
         precondition(before.dataProvider!.data! as Data == selected.dataProvider!.data! as Data)
@@ -51,6 +66,9 @@ extension Smoke {
         s.undo()
         precondition(s.art?.marks == original.marks && s.art?.selection == .all)
         precondition(key("\u{1b}", 53) && s.art?.selection == nil && !s.finished)
-        print("Passed Control-A, grouped drag, connected labels, nudge, style, delete and undo")
+        s.single = screen
+        precondition(key("A", 0, [.command, .shift]) && s.single == nil && s.art?.rect == s.desktop)
+        precondition(s.art?.marks == original.marks && s.past.isEmpty && s.future.isEmpty)
+        print("Passed display selection, annotation selection, grouped drag, connected labels, nudge, style, delete and undo")
     }
 }

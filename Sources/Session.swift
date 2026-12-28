@@ -201,16 +201,33 @@ import UniformTypeIdentifiers
         refresh()
     }
 
-    func select(_ rect: CGRect, window: Bool = false) {
+    func select(_ rect: CGRect, window: Bool = false, marks: [Mark] = []) {
         commitText()
         single = nil
         windowBounds = window ? rect : nil
-        art = Artwork(rect: rect)
+        art = Artwork(rect: rect, marks: marks)
         past.removeAll()
         future.removeAll()
         hover = nil
         tool = .select
         refresh()
+    }
+
+    private func selectDisplays(all: Bool) {
+        updatePointer()
+        let rect = all ? desktop : currentPanel?.canvas.viewport ?? desktop
+        // A separately captured window has different pixels, so its crop history cannot replay on the desktop.
+        guard let art, single == nil else {
+            select(rect, marks: art?.marks ?? [])
+            return
+        }
+        tool = .select
+        if art.rect == rect {
+            self.art?.selection = nil
+            refresh()
+        } else {
+            change(Artwork(rect: rect, marks: art.marks))
+        }
     }
 
     func selectWindow(at p: CGPoint) {
@@ -348,8 +365,9 @@ import UniformTypeIdentifiers
         if editor?.attachedSheet != nil || editor?.dragButton.isDragging == true { return false }
         if editor?.writing == true { return true }
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
-        let cmd = event.modifierFlags.contains(.command)
-        let shift = event.modifierFlags.contains(.shift)
+        let modifiers = event.modifierFlags.intersection([.control, .option, .command, .shift])
+        let cmd = modifiers.contains(.command)
+        let shift = modifiers.contains(.shift)
         if let field {
             if (field.currentEditor() as? NSTextView)?.hasMarkedText() == true { return false }
             if event.keyCode == 53 {
@@ -365,7 +383,7 @@ import UniformTypeIdentifiers
                 case "c": editor.copy(nil)
                 case "v": editor.paste(nil)
                 case "x": editor.cut(nil)
-                case "a": editor.selectAll(nil)
+                case "a" where modifiers == .command: editor.selectAll(nil)
                 case "z": if shift { editor.undoManager?.redo() } else { editor.undoManager?.undo() }
                 default: return false
                 }
@@ -387,9 +405,7 @@ import UniformTypeIdentifiers
             return true
         }
         guard !loading, gesture == nil else { return true }
-        if event.modifierFlags.intersection([.control, .option, .command, .shift]) == .control,
-            key == "a" || key == "\u{1}"
-        {
+        if modifiers == .control, key == "a" || key == "\u{1}" {
             guard art?.marks.isEmpty == false else { return true }
             tool = .select
             art?.selectAll()
@@ -416,13 +432,12 @@ import UniformTypeIdentifiers
         }
         if cmd {
             switch key {
-            case "a":
+            case "a" where modifiers == .command || modifiers == [.shift, .command]:
                 if let editor {
                     editor.resetCrop()
-                    return true
+                } else {
+                    selectDisplays(all: shift || sourceURL != nil)
                 }
-                updatePointer()
-                select(shift || sourceURL != nil ? desktop : currentPanel?.canvas.viewport ?? desktop)
             case "c": output(save: false)
             case "s": output(save: true)
             case "z": if shift { redo() } else { undo() }

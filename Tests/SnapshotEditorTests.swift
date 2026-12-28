@@ -106,10 +106,18 @@ extension Smoke {
         let cropped = NSBitmapImageRep(data: board.data(forType: .png)!)!
         precondition(cropped.pixelsWide == 272 && cropped.pixelsHigh == 320)
         precondition(s.editor === editor && s.art!.rect == crop)
-        editor.resetCrop()
+        func pressA(_ modifiers: NSEvent.ModifierFlags) -> Bool {
+            s.key(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
+                windowNumber: editor.windowNumber, context: nil, characters: "a", charactersIgnoringModifiers: "a",
+                isARepeat: false, keyCode: 0)!)
+        }
+        precondition(pressA(.control) && s.art?.selection == .all && s.art?.rect == crop)
+        precondition(pressA(.command) && s.art?.selection == nil)
         precondition(fit.isHidden && s.art!.rect == left.rect && s.art!.marks == initial.marks)
         mouse(.leftMouseDown, CGPoint(x: -262, y: 114), clicks: 2)
         precondition(s.typing?.id == text.id)
+        precondition(!pressA(.control) && s.art?.selected?.id == text.id)
         s.field!.stringValue = "Two"
         s.field!.currentEditor()?.string = "Two"
         s.commitText()
