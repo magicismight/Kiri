@@ -1,6 +1,18 @@
 import AppKit
 
 private extension Tool {
+    var symbol: String {
+        switch self {
+        case .select: "cursorarrow"
+        case .box: "rectangle"
+        case .arrow: "arrow.up.right"
+        case .pen: "scribble"
+        case .text: "textformat"
+        case .redact: "rectangle.fill"
+        case .mosaic: "checkerboard.rectangle"
+        }
+    }
+
     @MainActor var hint: String {
         switch self {
         case .select: L("Select or move") + " · " + L10n.leftToRight("V")
@@ -161,7 +173,7 @@ extension LinePattern {
 
     private func buildControls(inPreview: Bool) {
         typealias Item = (Action, String, String)
-        let tools: [Item] = Tool.allCases.map { (.tool($0), $0.rawValue, $0.hint) }
+        let tools: [Item] = Tool.allCases.map { (.tool($0), $0.symbol, $0.hint) }
         var sections: [[Item]] = [
             tools + [(.color, "circle.fill", L("Color")), (.format, "slider.horizontal.3", L("Style"))],
             [
@@ -298,7 +310,7 @@ extension LinePattern {
                 if line != showingLine {
                     showingLine = line
                     b.image = NSImage(
-                        systemSymbolName: line ? "line.diagonal" : Tool.arrow.rawValue,
+                        systemSymbolName: line ? "line.diagonal" : Tool.arrow.symbol,
                         accessibilityDescription: Tool.arrow.hint)
                 }
             case .color:
@@ -404,7 +416,7 @@ extension LinePattern {
                 parent.submenu = nested
             }
             if tool == .mosaic || groupMarks?.contains(where: { $0.tool == .mosaic }) == true {
-                group(L("Block size"), .blockSize, Tool.mosaic.rawValue)
+                group(L("Block size"), .blockSize, Tool.mosaic.symbol)
             }
             if let groupMarks {
                 if groupMarks.contains(where: { $0.tool.hasStroke }) {

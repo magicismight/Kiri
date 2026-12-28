@@ -1,13 +1,7 @@
 import AppKit
 
-enum Tool: String, CaseIterable {
-    case select = "cursorarrow"
-    case box = "rectangle"
-    case arrow = "arrow.up.right"
-    case pen = "scribble"
-    case text = "textformat"
-    case redact = "rectangle.fill"
-    case mosaic = "square.grid.3x3.fill"
+enum Tool: CaseIterable {
+    case select, box, arrow, pen, text, redact, mosaic
 
     var isMask: Bool { self == .redact || self == .mosaic }
     var hasCorners: Bool { self == .box || isMask }
