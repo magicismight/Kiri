@@ -11,6 +11,7 @@ import AppKit
         try exerciseDiscovery()
         try exerciseConfiguration()
         try exerciseDocuments()
+        exerciseReleases()
         if CommandLine.arguments.contains("--agent") || CommandLine.arguments.contains("--handoff")
             || CommandLine.arguments.contains("--review")
         {
@@ -18,6 +19,7 @@ import AppKit
             Task { @MainActor in
                 do {
                     if CommandLine.arguments.contains("--review") {
+                        await exerciseUpdateChecks()
                         try await exercisePreview()
                     } else if CommandLine.arguments.contains("--handoff") {
                         try await handoff()

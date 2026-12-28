@@ -53,10 +53,15 @@ private extension SettingValue {
     private let shortcutLabel = NSTextField(labelWithString: "")
     private let languageLabel = NSTextField(labelWithString: "")
     let language = NSPopUpButton(frame: .zero, pullsDown: false)
+    let updates: UpdateRow
 
-    init(configuration: Configuration = App.shared.configuration, defaults: UserDefaults = .standard) {
+    init(
+        configuration: Configuration = App.shared.configuration, defaults: UserDefaults = .standard,
+        updates: UpdateRow = UpdateRow()
+    ) {
         self.configuration = configuration
         self.defaults = defaults
+        self.updates = updates
         shortcutState = configuration.state(.shortcut)
         accessState = configuration.state(.agentEnabled)
         super.init(
@@ -116,7 +121,8 @@ private extension SettingValue {
         language.action = #selector(changeLanguage)
         language.setAccessibilityIdentifier("kiri.language")
         for item in [statusIcon, status, runningNote, capture, separator, shortcutLabel, record, shortcutOptions,
-                     detail, keyboard, shottr, retry, agents, allow, accessOptions, permissionNote, languageLabel, language] {
+                     detail, keyboard, shottr, retry, agents, allow, accessOptions, permissionNote, languageLabel, language,
+                     updates] {
             contentView?.addSubview(item)
         }
         localize()
@@ -148,6 +154,7 @@ private extension SettingValue {
             button.setAccessibilityLabel(text)
         }
         retry.title = L("Retry")
+        updates.localize()
         languageLabel.stringValue = L("Language")
         language.setAccessibilityLabel(languageLabel.stringValue)
         language.alignment = L10n.rtl ? .right : .left
@@ -209,6 +216,7 @@ private extension SettingValue {
     }
 
     func present() {
+        if !isVisible { updates.prepareForDisplay() }
         update(conflict: App.shared.hotkey == nil ? (conflict ?? App.shared.shortcut) : nil)
         if !isVisible { center() }
         NSApp.activate()
@@ -255,7 +263,8 @@ private extension SettingValue {
         let linkWidths = links.map { ceil($0.attributedTitle.size().width) + 6 }
         let wrapLinks = linkWidths.reduce(0, +) + retryWidth + 24 > inner
         let actionsHeight: CGFloat = retry.isHidden ? 0 : (wrapLinks ? 64 : 36)
-        let height = 276 + noteHeight + detailHeight + actionsHeight
+        let footer: CGFloat = 52
+        let height = 276 + footer + noteHeight + detailHeight + actionsHeight
         let size = NSSize(width: width, height: height)
         if contentView?.bounds.size != size {
             let old = frame
@@ -276,7 +285,7 @@ private extension SettingValue {
         place(shortcutLabel, 20, height - 168, inner - recordWidth - 48, 22)
         place(record, width - 48 - recordWidth, height - 174, recordWidth, 34)
         place(shortcutOptions, width - 44, height - 169, 24, 24)
-        let agentY = 78 + noteHeight
+        let agentY = 78 + noteHeight + footer
         place(detail, 20, agentY + 21 + actionsHeight, inner, max(0, detailHeight - 8))
         place(retry, width - 20 - retryWidth, agentY + 17, retryWidth, 32)
         var x: CGFloat = 18
@@ -288,9 +297,10 @@ private extension SettingValue {
         place(allow, width - 54 - allow.frame.width, round(agentY - allow.frame.height / 2),
               allow.frame.width, allow.frame.height)
         place(accessOptions, width - 44, agentY - 12, 24, 24)
-        place(permissionNote, 20, 66, inner - 64, max(0, noteHeight - 3))
-        place(languageLabel, 20, 23, inner - languageWidth - 12, 22)
-        place(language, width - 20 - languageWidth, 18, languageWidth, 32)
+        place(permissionNote, 20, footer + 66, inner - 64, max(0, noteHeight - 3))
+        place(languageLabel, 20, footer + 23, inner - languageWidth - 12, 22)
+        place(language, width - 20 - languageWidth, footer + 18, languageWidth, 32)
+        place(updates, 20, 0, inner, footer)
     }
 
     @objc private func openShortcutSettings(_ sender: NSButton) {

@@ -13,6 +13,13 @@
 "Retry" = "Yeniden dene";
 "Language" = "Dil";
 "Follow system" = "Sistem dilini kullan";
+"Check for updates" = "Güncellemeleri denetle";
+"Checking…" = "Denetleniyor…";
+"No updates available" = "Güncelleme yok";
+"%@ is available" = "%@ kullanıma hazır";
+"View update" = "Güncellemeyi görüntüle";
+"Check again after %@" = "%@ sonrasında tekrar denetleyin";
+"Couldn’t check for updates" = "Güncellemeler denetlenemedi";
 "Default" = "Saptanmış";
 "Custom" = "Özel";
 "On" = "Açık";

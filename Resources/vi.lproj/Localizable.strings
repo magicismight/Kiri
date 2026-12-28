@@ -13,6 +13,13 @@
 "Retry" = "Thử lại";
 "Language" = "Ngôn ngữ";
 "Follow system" = "Theo hệ thống";
+"Check for updates" = "Kiểm tra bản cập nhật";
+"Checking…" = "Đang kiểm tra…";
+"No updates available" = "Không có bản cập nhật nào";
+"%@ is available" = "Đã có %@";
+"View update" = "Xem bản cập nhật";
+"Check again after %@" = "Kiểm tra lại sau %@";
+"Couldn’t check for updates" = "Không thể kiểm tra bản cập nhật";
 "Default" = "Mặc định";
 "Custom" = "Tùy chỉnh";
 "On" = "Bật";

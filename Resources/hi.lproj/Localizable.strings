@@ -13,6 +13,13 @@
 "Retry" = "फिर कोशिश करें";
 "Language" = "भाषा";
 "Follow system" = "सिस्टम की भाषा";
+"Check for updates" = "अपडेट जाँचें";
+"Checking…" = "जाँच हो रही है…";
+"No updates available" = "कोई अपडेट उपलब्ध नहीं है";
+"%@ is available" = "%@ उपलब्ध है";
+"View update" = "अपडेट देखें";
+"Check again after %@" = "%@ के बाद फिर जाँचें";
+"Couldn’t check for updates" = "अपडेट की जाँच नहीं हो सकी";
 "Default" = "डिफ़ॉल्ट";
 "Custom" = "कस्टम";
 "On" = "चालू";

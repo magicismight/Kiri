@@ -13,6 +13,13 @@
 "Retry" = "ลองอีกครั้ง";
 "Language" = "ภาษา";
 "Follow system" = "ตามภาษาของระบบ";
+"Check for updates" = "ตรวจหารายการอัปเดต";
+"Checking…" = "กำลังตรวจหา…";
+"No updates available" = "ไม่มีรายการอัปเดต";
+"%@ is available" = "%@ พร้อมให้ใช้งานแล้ว";
+"View update" = "ดูรายการอัปเดต";
+"Check again after %@" = "ตรวจสอบอีกครั้งหลัง %@";
+"Couldn’t check for updates" = "ไม่สามารถตรวจหารายการอัปเดตได้";
 "Default" = "ค่าเริ่มต้น";
 "Custom" = "กำหนดเอง";
 "On" = "เปิด";

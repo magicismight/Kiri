@@ -39,7 +39,7 @@ extension AgentCLI {
 
     private static var index: Object {
         [
-            "name": "kiri", "version": version, "actions": actions,
+            "name": "kiri", "version": AppVersion.current, "actions": actions,
             "help": "kiri ACTION --help --json", "schema": "kiri schema",
         ]
     }

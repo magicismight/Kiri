@@ -13,6 +13,13 @@
 "Retry" = "Coba lagi";
 "Language" = "Bahasa";
 "Follow system" = "Ikuti sistem";
+"Check for updates" = "Periksa pembaruan";
+"Checking…" = "Memeriksa…";
+"No updates available" = "Tidak ada pembaruan";
+"%@ is available" = "%@ tersedia";
+"View update" = "Lihat pembaruan";
+"Check again after %@" = "Periksa lagi setelah pukul %@";
+"Couldn’t check for updates" = "Tidak dapat memeriksa pembaruan";
 "Default" = "Default";
 "Custom" = "Khusus";
 "On" = "Aktif";

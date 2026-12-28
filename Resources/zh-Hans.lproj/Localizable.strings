@@ -13,6 +13,13 @@
 "Retry" = "重试";
 "Language" = "语言";
 "Follow system" = "跟随系统";
+"Check for updates" = "检查更新";
+"Checking…" = "正在检查…";
+"No updates available" = "暂无可用更新";
+"%@ is available" = "发现新版本 %@";
+"View update" = "查看更新";
+"Check again after %@" = "%@ 后可再次检查更新";
+"Couldn’t check for updates" = "无法检查更新";
 "Default" = "默认";
 "Custom" = "自定义";
 "On" = "开";

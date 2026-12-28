@@ -70,17 +70,6 @@ struct AgentError: Error {
         }
     }
 
-    private static var appBundle: Bundle {
-        let file = Bundle.main.executableURL?.resolvingSymlinksInPath()
-        let root = file?.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return root.flatMap { Bundle(url: $0) } ?? .main
-    }
-
-    static var version: String {
-        appBundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
-    }
-    static var build: String { appBundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "dev" }
-
     static var schema: Object {
         let formats: Object = [
             "--format": ["png", "kiri"], "--output": "New .png file or .kiri directory. Also accepts -o.",
@@ -97,7 +86,7 @@ struct AgentError: Error {
             "optional": ["text", "style", "pattern", "arrowheads", "size", "background"],
         ]
         return [
-            "name": "kiri", "version": version, "schemaVersion": 1, "format": "json",
+            "name": "kiri", "version": AppVersion.current, "schemaVersion": 1, "format": "json",
             "commands": [
                 "config": [
                     "settings": Setting.allCases.map(\.specification),
@@ -207,7 +196,7 @@ struct AgentError: Error {
         switch command {
         case "--version", "version":
             guard args.isEmpty else { throw usage }
-            return ["version": version]
+            return ["version": AppVersion.current]
         case "status":
             guard args.isEmpty else { throw usage }
             return try await AgentBridge.send(.status).0
@@ -317,8 +306,8 @@ struct AgentError: Error {
             return (result, nil)
         case .status:
             var result = App.shared.configuration.captureAccess.status
-            result["version"] = version
-            result["build"] = build
+            result["version"] = AppVersion.current
+            result["build"] = AppVersion.build
             result["shortcut"] = App.shared.shortcut.name
             result["shortcutRegistered"] = App.shared.hotkey != nil
             return (result, nil)

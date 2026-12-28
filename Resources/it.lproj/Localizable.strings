@@ -13,6 +13,13 @@
 "Retry" = "Riprova";
 "Language" = "Lingua";
 "Follow system" = "Lingua di sistema";
+"Check for updates" = "Cerca aggiornamenti";
+"Checking…" = "Ricerca in corso…";
+"No updates available" = "Nessun aggiornamento disponibile";
+"%@ is available" = "%@ è disponibile";
+"View update" = "Vedi aggiornamento";
+"Check again after %@" = "Riprova dopo le %@";
+"Couldn’t check for updates" = "Impossibile cercare aggiornamenti";
 "Default" = "Di default";
 "Custom" = "Personalizzata";
 "On" = "Attivo";

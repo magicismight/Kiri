@@ -13,6 +13,13 @@
 "Retry" = "تلاش دوباره";
 "Language" = "زبان";
 "Follow system" = "مطابق زبان سیستم";
+"Check for updates" = "بررسی به‌روزرسانی‌ها";
+"Checking…" = "در حال بررسی…";
+"No updates available" = "به‌روزرسانی جدیدی موجود نیست";
+"%@ is available" = "%@ در دسترس است";
+"View update" = "مشاهدهٔ به‌روزرسانی";
+"Check again after %@" = "بعد از ساعت %@ دوباره بررسی کنید";
+"Couldn’t check for updates" = "بررسی به‌روزرسانی‌ها ممکن نشد";
 "Default" = "پیش‌فرض";
 "Custom" = "سفارشی";
 "On" = "روشن";

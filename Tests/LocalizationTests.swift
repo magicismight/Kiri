@@ -42,7 +42,7 @@ extension Smoke {
                     }
                 } else if let button = view as? NSButton, button.isBordered {
                     precondition(button.intrinsicContentSize.width <= button.frame.width + 1, L10n.code)
-                } else if view is AppTile {
+                } else if view is AppTile || view is UpdateRow {
                     checkLayout(view)
                 }
             }
@@ -59,6 +59,16 @@ extension Smoke {
             precondition(L10n.code == code && L10n.rtl == rtl)
             precondition((panel.language.frame.midX < panel.contentView!.bounds.midX) == rtl)
             checkLayout(panel.contentView!)
+            let updates = panel.updates
+            let release = UpdateChecker.Result.available(
+                version: "12.34.56", page: URL(string: "https://github.com/magicismight/Kiri/releases/tag/v12.34.56")!)
+            for state in [UpdateRow.State.checking, .checked(.current), .checked(release), .checked(.failed),
+                          .checked(.rateLimited(until: .distantFuture)), .idle] {
+                updates.state = state
+                checkLayout(updates)
+                precondition(updates.button.attributedTitle.size().width <= updates.button.frame.width, code)
+                precondition((updates.button.frame.midX < updates.message.frame.midX) == rtl, code)
+            }
             panel.update(conflict: .standard)
             checkLayout(panel.contentView!)
             panel.begin()
