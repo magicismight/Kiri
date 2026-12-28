@@ -3,27 +3,20 @@
 **Screenshots for you and your agent.**<br>
 [Download for Mac](https://github.com/magicismight/Kiri/releases/latest) · [Demo](https://magicismight.github.io/Kiri/) · [Guide](docs/guide.md) · [MIT](LICENSE)
 
-Press **⌃⌘A** to capture a window or area. Double-click to copy the screenshot and keep editing in the preview.
-
-Your agent can take the shot and mark it up without opening a window or changing your clipboard.
-
 <p>
   <picture>
-    <source media="(max-width: 640px)" srcset="docs/story/spot.webp">
-    <img src="docs/story/spot-wide.webp" alt="A lamp costs $148, but the Pay button says $1,480. The agent marks the error and replies with an Edit in Kiri link.">
+    <source media="(max-width: 640px)" srcset="docs/overview.webp">
+    <img src="docs/overview-wide.webp" alt="Kiri’s crop handles and annotation tools, a PNG dragged from the preview and an agent’s Edit in Kiri link.">
   </picture>
 </p>
 
-Open the **Edit in Kiri** link. Crop out the lamp and point the arrow at $148. Drag the PNG straight into your bug report without saving it first.
+**Copy and keep editing.** Adjust the crop or move annotations in the preview, even after the screen changes.
 
-<p>
-  <picture>
-    <source media="(max-width: 640px)" srcset="docs/story/edit-and-drag.webp">
-    <img src="docs/story/edit-and-drag-wide.webp" alt="The cropped screenshot shows an arrow pointing to $148 and a red box around $1,480. The Drag button attaches the edited PNG to a new issue.">
-  </picture>
-</p>
+**Drag to share.** Drop the edited PNG straight into a website, chat or Finder without saving it first.
 
-Kiri follows the [Agent-Friendly App Guidelines](https://github.com/magicismight/agent-friendly-app-guidelines). Edit links work on the same Mac and require the [1.8 source build](.agents/skills/install-kiri/SKILL.md).
+**Edit your agent’s screenshots.** Codex and Claude Code can capture and annotate without opening a window or changing your clipboard. A local **Edit in Kiri** link opens the screenshot with each mark still editable.
+
+Kiri follows the [Agent-Friendly App Guidelines](https://github.com/magicismight/agent-friendly-app-guidelines). Edit links require the [1.8 source build](.agents/skills/install-kiri/SKILL.md).
 
 <details>
 <summary>For agents</summary>
