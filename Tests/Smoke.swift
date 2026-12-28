@@ -88,6 +88,7 @@ import AppKit
         exerciseToolbar(screen)
         exerciseSelectAll(screen, other)
         try exerciseMasks(screen, other)
+        try exerciseMosaicBrush()
         try exerciseLineStyles(screen)
         let s = Session([screen, other])
         s.select(selection)

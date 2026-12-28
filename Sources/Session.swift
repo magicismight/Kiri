@@ -27,6 +27,9 @@ import UniformTypeIdentifiers
     var width: CGFloat = 3
     var fontSize: CGFloat = 24
     var blockSize = Mosaic.defaultSize
+    var mosaicMode = Mosaic.Mode.brush
+    var brushSize = Mosaic.defaultBrushSize
+    var isPaintingMosaic: Bool { tool == .mosaic && mosaicMode == .brush }
     var border: NSColor?
     var borderWidth: CGFloat = 2
     var arrowStyle: ArrowStyle = .straight
@@ -176,16 +179,18 @@ import UniformTypeIdentifiers
         commitText()
         guard let old = past.popLast(), let art else { return }
         future.append(art)
-        tool = .select
-        self.art = old
-        refresh()
+        restore(old)
     }
 
     func redo() {
         guard let next = future.popLast(), let art else { return }
         past.append(art)
-        tool = .select
-        self.art = next
+        restore(next)
+    }
+
+    private func restore(_ value: Artwork) {
+        art = value
+        if isPaintingMosaic { art?.selection = nil } else { tool = .select }
         refresh()
     }
 
@@ -194,10 +199,11 @@ import UniformTypeIdentifiers
         if let art, !art.marks.isEmpty { change(Artwork(rect: art.rect)) }
     }
 
-    func pick(_ tool: Tool, arrowheads: Arrowheads? = nil) {
+    func pick(_ tool: Tool, arrowheads: Arrowheads? = nil, mosaicMode: Mosaic.Mode = .brush) {
         commitText()
         art?.selection = nil
         self.tool = tool
+        if tool == .mosaic { self.mosaicMode = mosaicMode }
         if let arrowheads, tool == .arrow { self.arrowheads = arrowheads }
         refresh()
     }

@@ -71,6 +71,8 @@
 "Text" = "文字";
 "Black out" = "塗黑遮蔽";
 "Pixelate" = "馬賽克";
+"Brush" = "筆刷";
+"Brush size" = "筆刷大小";
 "Block size" = "色塊大小";
 "Color" = "顏色";
 "Style" = "樣式";

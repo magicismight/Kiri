@@ -71,6 +71,8 @@
 "Text" = "Texto";
 "Black out" = "Cubrir de negro";
 "Pixelate" = "Pixelar";
+"Brush" = "Pincel";
+"Brush size" = "Tamaño del pincel";
 "Block size" = "Tamaño de bloque";
 "Color" = "Color";
 "Style" = "Estilo";

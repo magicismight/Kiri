@@ -71,6 +71,8 @@
 "Text" = "Text";
 "Black out" = "Schwärzen";
 "Pixelate" = "Verpixeln";
+"Brush" = "Pinsel";
+"Brush size" = "Pinselgröße";
 "Block size" = "Blockgröße";
 "Color" = "Farbe";
 "Style" = "Stil";

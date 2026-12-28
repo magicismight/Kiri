@@ -4,7 +4,6 @@ enum Tool: CaseIterable {
     case select, box, arrow, pen, text, redact, mosaic
 
     var isMask: Bool { self == .redact || self == .mosaic }
-    var hasCorners: Bool { self == .box || isMask }
     var hasStroke: Bool { self == .box || self == .arrow || self == .pen }
 }
 
@@ -16,6 +15,7 @@ struct Mark: Equatable {
     var fontSize: CGFloat
     var points: [CGPoint]
     var blockSize = Mosaic.defaultSize
+    var mosaicMode = Mosaic.Mode.rectangle
     var text = ""
     var border: NSColor?
     var arrowStyle: ArrowStyle = .straight
@@ -29,9 +29,15 @@ struct Mark: Equatable {
     var labelBackground: NSColor?
 
     var acceptsConnections: Bool { tool == .box || tool == .text }
+    var isMosaicBrush: Bool { tool == .mosaic && mosaicMode == .brush }
+    var hasCorners: Bool { tool == .box || (tool.isMask && !isMosaicBrush) }
     var font: NSFont { .systemFont(ofSize: fontSize, weight: .semibold) }
     var bounds: CGRect {
         guard let a = points.first, let b = points.last else { return .null }
+        if isMosaicBrush {
+            let line = points.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }
+            return line.insetBy(dx: -width / 2, dy: -width / 2)
+        }
         switch tool {
         case .text:
             let size = (text as NSString).size(withAttributes: [.font: font])
@@ -47,6 +53,7 @@ struct Mark: Equatable {
 
     var path: NSBezierPath {
         guard let a = points.first, let b = points.last else { return NSBezierPath() }
+        if isMosaicBrush { return NSBezierPath(cgPath: brushPath) }
         switch tool {
         case .box, .redact, .mosaic: return NSBezierPath(rect: CGRect(from: a, to: b))
         case .text: return NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5)
@@ -57,6 +64,13 @@ struct Mark: Equatable {
             for p in points.dropFirst() { stroke.line(to: p) }
             return stroke
         }
+    }
+
+    var brushPath: CGPath {
+        if points.count == 1 { return CGPath(ellipseIn: bounds, transform: nil) }
+        let line = CGMutablePath()
+        line.addLines(between: points)
+        return line.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 1)
     }
 
     // The whole path remains selectable, including the spaces between dashes.
@@ -72,6 +86,7 @@ struct Mark: Equatable {
     }
 
     func contains(_ point: CGPoint) -> Bool {
+        if isMosaicBrush { return bounds.contains(point) && brushPath.contains(point) }
         if tool.isMask { return bounds.contains(point) }
         if tool == .arrow && labelRect.contains(point) { return true }
         if tool == .text { return outerBounds.insetBy(dx: -2, dy: -2).contains(point) }

@@ -71,6 +71,8 @@
 "Text" = "Testo";
 "Black out" = "Oscura";
 "Pixelate" = "Applica effetto mosaico";
+"Brush" = "Pennello";
+"Brush size" = "Dimensione pennello";
 "Block size" = "Dimensione blocchi";
 "Color" = "Colore";
 "Style" = "Stile";

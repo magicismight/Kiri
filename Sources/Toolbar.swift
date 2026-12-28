@@ -105,7 +105,7 @@ extension LinePattern {
 @MainActor final class Toolbar: NSView {
     private enum Action: Equatable {
         case tool(Tool)
-        case color, width, size, blockSize, border, labelBackground, style, pattern, arrowheads, format
+        case color, width, size, blockSize, brushSize, border, labelBackground, style, pattern, arrowheads, format
         case undo, redo, clear, cancel, save, copy
     }
 
@@ -337,7 +337,7 @@ extension LinePattern {
                     tool == .text
                     ? L("Border and text size")
                     : tool == .arrow ? L("Line style, path and arrowheads")
-                    : tool == .mosaic ? L("Block size") : L("Style")
+                    : L("Style")
                 b.toolTip = hint
                 b.setAccessibilityLabel(hint)
             case .undo: b.isEnabled = !s.past.isEmpty || s.typing != nil
@@ -367,6 +367,7 @@ extension LinePattern {
 
     @objc private func chose(_ item: NSMenuItem) {
         if let format = item.representedObject as? Format { session?.apply(format) }
+        if let mode = item.representedObject as? Mosaic.Mode { session?.pick(.mosaic, mosaicMode: mode) }
     }
 
     func styleMenu() -> NSMenu? { session.map { menu(for: .format, in: $0) } }
@@ -398,6 +399,8 @@ extension LinePattern {
                     row.state = check(groupMarks.filter { $0.tool.hasStroke }) { $0.width == width }
                 case .blockSize(let size):
                     row.state = check(groupMarks.filter { $0.tool == .mosaic }) { $0.blockSize == size }
+                case .brushSize(let size):
+                    row.state = check(groupMarks.filter { $0.isMosaicBrush }) { $0.width == size }
                 case .fontSize(let size):
                     row.state = check(groupMarks.filter { $0.tool == .text || $0.tool == .arrow }) { $0.fontSize == size }
                 default: break
@@ -414,6 +417,22 @@ extension LinePattern {
                     ? (mark?.pattern ?? s.pattern).sample
                     : NSImage(systemSymbolName: symbol, accessibilityDescription: title)
                 parent.submenu = nested
+            }
+            if s.tool == .mosaic && mark == nil && groupMarks == nil {
+                for (mode, title, symbol) in [
+                    (Mosaic.Mode.brush, L("Brush"), "paintbrush"),
+                    (.rectangle, L("Rectangle"), Tool.box.symbol),
+                ] {
+                    let row = menu.addItem(withTitle: title, action: #selector(chose), keyEquivalent: "")
+                    row.target = self
+                    row.representedObject = mode
+                    row.state = mode == s.mosaicMode ? .on : .off
+                    row.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+                }
+                menu.addItem(.separator())
+            }
+            if s.isPaintingMosaic || mark?.isMosaicBrush == true || groupMarks?.contains(where: { $0.isMosaicBrush }) == true {
+                group(L("Brush size"), .brushSize, "paintbrush")
             }
             if tool == .mosaic || groupMarks?.contains(where: { $0.tool == .mosaic }) == true {
                 group(L("Block size"), .blockSize, Tool.mosaic.symbol)
@@ -489,6 +508,10 @@ extension LinePattern {
         case .blockSize:
             for size in Mosaic.sizes {
                 item(points(CGFloat(size)), .blockSize(size), size == (mark?.blockSize ?? s.blockSize), in: menu)
+            }
+        case .brushSize:
+            for size in Mosaic.brushSizes {
+                item(points(size), .brushSize(size), size == (mark?.width ?? s.brushSize), in: menu)
             }
         case .size:
             for size: CGFloat in [12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 80, 96] {

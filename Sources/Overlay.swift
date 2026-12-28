@@ -45,6 +45,8 @@ import AppKit
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { session?.editor == nil && session?.sourceURL != nil }
     private var preview: DragPreview?
+    private var maskRenderer: MaskRenderer?
+    private var brushCursor: NSCursor?
     let display: Display
     var viewport: CGRect
     weak var session: Session?
@@ -116,21 +118,32 @@ import AppKit
             preview = nil
         }
         needsDisplay = true
+        if let session, let window, session.isPaintingMosaic || brushCursor != nil {
+            let p = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+            if bounds.contains(p) {
+                updateCursor(at: CGPoint(x: p.x + viewport.minX, y: p.y + viewport.minY), in: session)
+            }
+            if !session.isPaintingMosaic { brushCursor = nil }
+        }
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseMoved(with event: NSEvent) {
         guard let session else { return }
         if session.editor != nil { session.pointer = location(event) } else { session.updatePointer() }
-        if let bar = toolbarFrame, bar.contains(session.pointer) {
+        updateCursor(at: session.pointer, in: session)
+    }
+
+    private func updateCursor(at point: CGPoint, in session: Session) {
+        if let bar = toolbarFrame, bar.contains(point) {
             NSCursor.arrow.set()
             return
         }
-        if let control = session.control(at: session.pointer) {
+        if let control = session.control(at: point) {
             switch control {
             case .port: NSCursor.crosshair.set()
             case .corner, .endpoint, .bend: NSCursor.openHand.set()
             }
-        } else if let i = session.hitHandle(session.pointer) {
+        } else if let i = session.hitHandle(point) {
             if i == 1 || i == 7 {
                 NSCursor.resizeUpDown.set()
             } else if i == 3 || i == 5 {
@@ -138,20 +151,41 @@ import AppKit
             } else {
                 NSCursor.crosshair.set()
             }
-        } else if session.art?.rect.contains(session.pointer) == true {
+        } else if session.art?.rect.contains(point) == true {
             switch session.tool {
             case .select:
-                if session.art?.hit(session.pointer) != nil {
+                if session.art?.hit(point) != nil {
                     NSCursor.openHand.set()
                 } else {
                     NSCursor.arrow.set()
                 }
             case .text: NSCursor.iBeam.set()
+            case .mosaic where session.isPaintingMosaic:
+                let diameter = session.brushSize / (session.editor?.canvasUnit ?? 1)
+                if brushCursor?.image.size.width != diameter + 4 {
+                    brushCursor = Self.makeBrushCursor(diameter)
+                }
+                brushCursor?.set()
             default: NSCursor.crosshair.set()
             }
         } else {
             NSCursor.crosshair.set()
         }
+    }
+
+    private static func makeBrushCursor(_ diameter: CGFloat) -> NSCursor {
+        let side = diameter + 4
+        let image = NSImage(size: CGSize(width: side, height: side), flipped: false) { rect in
+            let ring = NSBezierPath(ovalIn: rect.insetBy(dx: 2, dy: 2))
+            NSColor.white.setStroke()
+            ring.lineWidth = 3
+            ring.stroke()
+            NSColor.black.setStroke()
+            ring.lineWidth = 1
+            ring.stroke()
+            return true
+        }
+        return NSCursor(image: image, hotSpot: CGPoint(x: side / 2, y: side / 2))
     }
     private func location(_ event: NSEvent) -> CGPoint {
         let local = convert(event.locationInWindow, from: nil)
@@ -212,7 +246,8 @@ import AppKit
             r.clip()
             if let art = session.art {
                 let layers = editor?.layers ?? session.single.map { [$0] } ?? session.screens
-                let masks = MaskRenderer(art, layers: layers, draft: session.draft)
+                let masks = MaskRenderer(art, layers: layers, draft: session.draft, previous: maskRenderer)
+                maskRenderer = masks
                 for var mark in art.marks {
                     if mark.id == session.typing?.id {
                         if mark.tool != .arrow { continue }
@@ -323,7 +358,7 @@ import AppKit
         frame.setLineDash([4 * unit, 3 * unit], count: 2, phase: 0)
         frame.stroke()
         guard !grouped else { return }
-        if mark.tool.hasCorners {
+        if mark.hasCorners {
             let handles = rect.handles
             for i in [0, 2, 6, 8] {
                 let p = handles[i]

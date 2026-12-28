@@ -50,6 +50,11 @@ extension Smoke {
         session.undo()
         precondition(session.art?.selected == solid)
         precondition(press("m", 46) && session.tool == .mosaic)
+        precondition(session.isPaintingMosaic)
+        let choices = session.bar.styleMenu()!
+        let rectangle = choices.items.firstIndex { ($0.representedObject as? Mosaic.Mode) == .rectangle }!
+        choices.performActionForItem(at: rectangle)
+        precondition(session.mosaicMode == .rectangle)
         session.down(at: crop.handles[8])
         session.up(at: crop.origin)
         let mosaic = session.art!.selected!
@@ -101,7 +106,8 @@ extension Smoke {
         let white = source(1)
         let redact = try AgentMark(type: "redact", rect: [35, 5, 17, 19]).mark(in: area, index: 0)
         let mosaic = try AgentMark(type: "mosaic", rect: [0, 0, 96, 60]).mark(in: area, index: 1)
-        for marks in [[redact, mosaic], [mosaic, redact]] {
+        let brush = try AgentMark(type: "mosaic", points: [[0,30],[96,30]], width: 68).mark(in: area, index: 1)
+        for marks in [[redact, mosaic], [mosaic, redact], [redact, brush], [brush, redact]] {
             let art = Artwork(rect: area, marks: marks)
             let image = art.render([black], window: nil)!
             let changed = art.render([white], window: nil)!

@@ -71,6 +71,8 @@
 "Text" = "텍스트";
 "Black out" = "검은색으로 가리기";
 "Pixelate" = "모자이크";
+"Brush" = "브러시";
+"Brush size" = "브러시 크기";
 "Block size" = "블록 크기";
 "Color" = "색상";
 "Style" = "스타일";

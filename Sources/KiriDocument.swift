@@ -165,7 +165,7 @@ extension AgentMark {
         switch type {
         case "rect": fields.insert("rect")
         case "redact": fields = ["rect"]
-        case "mosaic": fields = ["rect", "blockSize"]
+        case "mosaic": fields = points == nil ? ["rect", "blockSize"] : ["points", "width", "blockSize"]
         case "pen": fields.insert("points")
         case "text": fields.formUnion(["at", "text", "size", "border"])
         case "arrow", "line":

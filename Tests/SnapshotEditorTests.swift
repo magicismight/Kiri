@@ -141,6 +141,16 @@ extension Smoke {
         s.pick(.pen)
         drag(CGPoint(x: -255, y: 180), CGPoint(x: -230, y: 195))
         precondition(s.art?.selected?.tool == .pen)
+        s.pick(.mosaic)
+        let stroke = [CGPoint(x: -240, y: 160), CGPoint(x: -178, y: 130), CGPoint(x: -195, y: 92)]
+        mouse(.leftMouseDown, stroke[0])
+        mouse(.leftMouseDragged, stroke[1])
+        mouse(.leftMouseUp, stroke[2])
+        precondition(s.art?.marks.last?.points == stroke && s.isPaintingMosaic)
+        drag(blank, blank)
+        precondition(s.art?.marks.last?.points == [blank])
+        s.undo()
+        precondition(s.art?.marks.last?.points == stroke && s.isPaintingMosaic)
         press("kiri.preview.copy", in: editor)
         await Clipboard.pendingWrite(to: board)?.value
         let expected = PNG.encode(s.art!.render([left], window: nil)!)!

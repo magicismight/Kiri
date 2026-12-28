@@ -71,6 +71,8 @@
 "Text" = "Teks";
 "Black out" = "Tutup dengan warna hitam";
 "Pixelate" = "Pikselasi";
+"Brush" = "Kuas";
+"Brush size" = "Ukuran kuas";
 "Block size" = "Ukuran blok";
 "Color" = "Warna";
 "Style" = "Gaya";

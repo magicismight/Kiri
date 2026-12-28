@@ -12,6 +12,7 @@ struct Gesture {
     let action: Action
     let origin: CGPoint
     let original: Artwork?
+    var straightStart: CGPoint?
 }
 
 extension Session {
@@ -54,7 +55,7 @@ extension Session {
                 return .port(side)
             }
         }
-        if mark.tool.hasCorners {
+        if mark.hasCorners {
             let handles = mark.outerBounds.insetBy(dx: -4, dy: -4).handles
             for i in [0, 2, 6, 8] where handles[i].distance(to: p) <= radius { return .corner(i) }
         } else if mark.tool == .arrow {
@@ -124,6 +125,10 @@ extension Session {
                 var mark = Mark(
                     tool: tool, color: color, width: tool == .text ? borderWidth : width,
                     fontSize: fontSize, points: [p], blockSize: blockSize)
+                if tool == .mosaic {
+                    mark.mosaicMode = mosaicMode
+                    if mark.isMosaicBrush { mark.width = brushSize }
+                }
                 if tool == .text {
                     mark.border = border
                     startText(mark)
@@ -140,7 +145,7 @@ extension Session {
                 action = .draw
             }
         } else {
-            guard limit.contains(p), editor == nil || tool == .select else { return }
+            guard !isPaintingMosaic, limit.contains(p), editor == nil || tool == .select else { return }
             art?.selection = nil
             action = .frame
         }
@@ -210,8 +215,17 @@ extension Session {
             art?.replace(mark)
         case .draw:
             guard let previous else { return }
-            if draft?.tool == .pen {
-                if draft?.points.last != constrained { draft?.points.append(constrained) }
+            if draft?.tool == .pen || draft?.isMosaicBrush == true {
+                var end = constrained
+                if shift, draft?.isMosaicBrush == true, let last = draft?.points.last {
+                    let anchor = gesture.straightStart ?? last
+                    self.gesture?.straightStart = anchor
+                    if last != anchor { draft?.points.removeLast() }
+                    end = constrained.snapped45(from: anchor, in: previous.rect)
+                } else {
+                    self.gesture?.straightStart = nil
+                }
+                if draft?.points.last != end { draft?.points.append(end) }
             } else if var arrow = draft, arrow.tool == .arrow {
                 setEnd(1, on: &arrow, at: constrained, in: previous, shift: shift)
                 draft = arrow
@@ -245,6 +259,10 @@ extension Session {
 
     private func dragBounds(_ action: Gesture.Action) -> CGRect? {
         guard let art else { return nil }
+        if let draft, draft.isMosaicBrush, let last = draft.points.last {
+            let segment = CGRect(from: draft.points.dropLast().last ?? last, to: last)
+            return segment.insetBy(dx: -draft.width / 2, dy: -draft.width / 2)
+        }
         if let mask = draft ?? art.selected, mask.tool.isMask {
             var bounds = mask.bounds
             if mask.tool == .redact {
@@ -297,7 +315,12 @@ extension Session {
                 refresh()
                 return
             }
-            put(draft)
+            if draft.isMosaicBrush, var next = before {
+                next.marks.append(draft)
+                change(next)
+            } else {
+                put(draft)
+            }
             return
         }
         if case .frame = gesture.action, gesture.origin.distance(to: p) < 3 {

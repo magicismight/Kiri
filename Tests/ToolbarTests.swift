@@ -70,7 +70,9 @@ extension Smoke {
             precondition(button.isAccessibilitySelected())
             precondition(names["kiri.action.color"]!.isEnabled == !tool.isMask)
             precondition(style.isEnabled == (tool != .redact))
-            precondition(bar.styleMenu()!.items.allSatisfy { $0.image != nil && $0.submenu != nil })
+            precondition(bar.styleMenu()!.items.allSatisfy {
+                $0.isSeparatorItem || $0.image != nil && ($0.submenu != nil || $0.representedObject is Mosaic.Mode)
+            })
         }
         editor.pick(.box)
         let a = CGPoint(x: selection.minX + 20, y: selection.minY + 20)

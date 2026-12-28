@@ -71,6 +71,8 @@
 "Text" = "Text";
 "Black out" = "Black out";
 "Pixelate" = "Pixelate";
+"Brush" = "Brush";
+"Brush size" = "Brush size";
 "Block size" = "Block size";
 "Color" = "Color";
 "Style" = "Style";

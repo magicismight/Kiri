@@ -101,7 +101,11 @@ extension Smoke {
             "edit", v4.path, "--rev", v4Info["revision"] as! String, "--add", marks, "-o", file("v5.kiri").path,
         ])
         precondition(v5["marks"] as? Int == 2)
-        let masks = #"[{"type":"redact","id":"secret","rect":[4,8,90,24]},{"type":"mosaic","id":"face","rect":[80,20,54,54]}]"#
+        let masks = #"""
+            [{"type":"redact","id":"secret","rect":[4,8,90,24]},
+             {"type":"mosaic","id":"face","rect":[80,20,54,54]},
+             {"type":"mosaic","id":"stroke","points":[[20,50],[90,70]],"width":20}]
+            """#
         let privateDoc = file("private.kiri")
         let masked = try run([
             "edit", v4.path, "--rev", v4Info["revision"] as! String, "--add", masks, "-o", privateDoc.path,
@@ -111,9 +115,12 @@ extension Smoke {
         try reject(update + ["secret", "--patch", #"{"blockSize":12}"#], "invalid_marks")
         try reject(update + ["secret", "--patch", #"{"rect":[10,10,0,5]}"#], "invalid_marks")
         try reject(update + ["face", "--patch", #"{"blockSize":1}"#], "invalid_marks")
+        try reject(update + ["stroke", "--patch", #"{"points":[]}"#], "invalid_marks")
+        try reject(update + ["stroke", "--patch", #"{"rect":[2,2,50,40]}"#], "invalid_marks")
         _ = try run(update + ["face", "--patch", #"{"blockSize":24}"#])
         let patched = try run(["inspect", resized.path])["marks"] as! [[String: Any]]
         precondition(patched[0]["type"] as? String == "redact" && patched[1]["blockSize"] as? Int == 24)
+        precondition(patched[2]["points"] as? [[Int]] == [[20,50],[90,70]] && patched[2]["width"] as? Int == 20)
         let flatMask = file("redacted.png")
         _ = try run(["export", resized.path, "-o", flatMask.path])
         let maskBytes = try Data(contentsOf: flatMask)

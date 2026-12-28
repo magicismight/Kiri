@@ -167,7 +167,9 @@ struct AgentError: Error {
                 "rect": ["rect": "[x,y,w,h]"],
                 "redact": ["rect": "[x,y,w,h]", "effect": "Opaque black. Share the exported PNG. A .kiri document keeps the original."],
                 "mosaic": [
-                    "rect": "[x,y,w,h]", "optional": ["blockSize"], "blockSize": Mosaic.sizes,
+                    "chooseOne": ["points", "rect"], "rect": "[x,y,w,h]", "points": "1–8192 [x,y] pairs",
+                    "brush": ["optional": ["width"], "defaultWidth": Mosaic.defaultBrushSize] as Object,
+                    "optional": ["blockSize"], "blockSize": Mosaic.sizes,
                     "defaultBlockSize": Mosaic.defaultSize, "effect": "Pixelate. Use redact for sensitive content.",
                 ] as Object,
                 "line": line, "arrow": line,

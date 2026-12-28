@@ -4,6 +4,7 @@ enum Format: Equatable {
     case color(NSColor)
     case width(CGFloat)
     case blockSize(Int)
+    case brushSize(CGFloat)
     case fontSize(CGFloat)
     case border(NSColor?)
     case borderWidth(CGFloat)
@@ -19,6 +20,7 @@ private extension Mark {
         case .color(let c): color = c
         case .width(let value): width = value
         case .blockSize(let size): blockSize = size
+        case .brushSize(let size): width = size
         case .fontSize(let size): fontSize = size
         case .border(let c): border = c
         case .borderWidth(let value):
@@ -42,6 +44,8 @@ extension Session {
                 guard selection == .all || selection == .mark(mark.id) else { continue }
                 if case .blockSize = format {
                     guard mark.tool == .mosaic else { continue }
+                } else if case .brushSize = format {
+                    guard mark.isMosaicBrush else { continue }
                 } else if mark.tool.isMask {
                     continue
                 } else if selection == .all {
@@ -62,6 +66,9 @@ extension Session {
             case .color(let c): color = c
             case .width(let value): width = value
             case .blockSize(let size): blockSize = size
+            case .brushSize(let size):
+                brushSize = size
+                redraw()
             case .fontSize(let size): fontSize = size
             case .border(let c): border = c
             case .borderWidth(let value):

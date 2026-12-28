@@ -71,6 +71,8 @@
 "Text" = "テキスト";
 "Black out" = "黒塗り";
 "Pixelate" = "モザイク";
+"Brush" = "ブラシ";
+"Brush size" = "ブラシサイズ";
 "Block size" = "モザイクの粗さ";
 "Color" = "カラー";
 "Style" = "スタイル";

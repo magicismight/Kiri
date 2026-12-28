@@ -25,7 +25,9 @@ Press **⌃A** (Control-A) on the canvas to select all annotations without chang
 
 To hide sensitive information, press **B** and drag a solid black rectangle over it **before double-clicking**. Double-clicking copies the current image. If you make changes in the preview, click **Copy** again before pasting.
 
-Press **M** and drag to pixelate an area. Select the mosaic and choose **Block size** in the style menu to adjust it. Pixelation can leave details recognizable. Use **Black out** for private data and share the exported PNG.
+Press **M** and brush over an area to pixelate it. Click for a single spot or hold **Shift** while dragging for a straight line. Keep brushing as needed. **⌘Z** undoes one stroke. Press **Esc** or **V** to switch back to selection before double-clicking.
+
+In the style menu, adjust **Brush size** to cover more or less with each stroke. **Block size** controls the size of the pixels. Choose **Rectangle** to cover a rectangular area in one drag. Pixelation can leave details recognizable. Use **Black out** for private data and share the exported PNG.
 
 To export the selection with your latest edits, hold **Drag** next to **Copy** and drop the PNG into Finder or another app. The preview stays open and the clipboard stays unchanged.
 
@@ -35,7 +37,7 @@ Click **Take screenshot** or close the window and use your shortcut anytime. Kir
 
 For a one-off screenshot, `kiri capture` and `kiri annotate` write a single PNG by default. For a review that may continue in another session, an agent can choose `--format kiri` or give the output a `.kiri` extension. The choice applies to that command only. Use `-o` to keep the result beyond temporary storage.
 
-Use `{"type":"redact","rect":[80,90,140,44]}` to cover an area in black. For pixelation, use `{"type":"mosaic","rect":[80,90,140,44],"blockSize":12}`. Both rectangles use `[x,y,width,height]` in output pixels from the top left. Run `kiri help marks mosaic` for the available sizes.
+Use `{"type":"redact","rect":[80,90,140,44]}` to cover an area in black. For pixelation, use `{"type":"mosaic","points":[[80,90],[140,90]],"width":32,"blockSize":12}` for a brush stroke or `{"type":"mosaic","rect":[80,90,140,44]}` for a rectangle. Coordinates are output pixels from the top left. Rectangles use `[x,y,width,height]`.
 
 ```sh
 kiri annotate original.png --format kiri -o review.kiri \

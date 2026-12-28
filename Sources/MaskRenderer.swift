@@ -1,16 +1,30 @@
 import CoreGraphics
 
-struct MaskRenderer {
+final class MaskRenderer {
     private let layers: [Display]
     private let crop: CGRect
     private let redactions: [CGRect]
+    private var brushGrids: [Int: CGImage] = [:]
 
-    init(_ art: Artwork, layers: [Display], draft: Mark? = nil) {
+    init(_ art: Artwork, layers: [Display], draft: Mark? = nil, previous: MaskRenderer? = nil) {
         self.layers = layers
         crop = art.rect
         var masks = art.marks.compactMap { $0.tool == .redact ? $0.bounds : nil }
         if let draft, draft.tool == .redact, !draft.bounds.isEmpty { masks.append(draft.bounds) }
         redactions = masks
+        if let previous, !previous.brushGrids.isEmpty, previous.crop == crop, previous.redactions == masks,
+            previous.layers.elementsEqual(layers, by: { $0.image === $1.image && $0.rect == $1.rect })
+        {
+            brushGrids = previous.brushGrids
+        }
+    }
+
+    // Anchor all strokes to the crop so extending or crossing a stroke keeps the same pixels.
+    private func grid(for mark: Mark, in region: CGRect) -> CGImage? {
+        if mark.isMosaicBrush, let image = brushGrids[mark.blockSize] { return image }
+        let image = Mosaic.image(in: region, blockSize: mark.blockSize, layers: layers, redactions: redactions)
+        if mark.isMosaicBrush { brushGrids[mark.blockSize] = image }
+        return image
     }
 
     func draw(_ mark: Mark, in context: CGContext) {
@@ -24,12 +38,15 @@ struct MaskRenderer {
         defer { context.restoreGState() }
         context.setShouldAntialias(false)
         context.setFillColor(gray: 0, alpha: 1)
-        let destination = cover(region)
-        context.fill(destination)
-        guard mark.tool == .mosaic,
-            let image = Mosaic.image(in: region, blockSize: mark.blockSize, layers: layers, redactions: redactions)
-        else { return }
+        if mark.isMosaicBrush {
+            context.addPath(mark.brushPath)
+            context.clip()
+        }
+        context.fill(cover(region))
+        let sample = mark.isMosaicBrush ? crop : region
+        guard mark.tool == .mosaic, let image = grid(for: mark, in: sample) else { return }
 
+        let destination = cover(sample)
         context.interpolationQuality = .none
         context.saveGState()
         context.translateBy(x: destination.minX, y: destination.maxY)
@@ -44,6 +61,9 @@ struct MaskRenderer {
 }
 
 enum Mosaic {
+    enum Mode: Sendable { case brush, rectangle }
+    static let defaultBrushSize: CGFloat = 32
+    static let brushSizes: [CGFloat] = [12, 20, 32, 48, 64, 96]
     static let defaultSize = 12
     static let sizes = [6, 8, 12, 16, 24, 32]
 
