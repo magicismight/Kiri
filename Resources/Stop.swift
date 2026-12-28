@@ -5,25 +5,19 @@ let path = CommandLine.arguments[1]
 let instances = NSRunningApplication.runningApplications(withBundleIdentifier: "io.github.magicismight.Kiri")
     .filter { $0.bundleURL?.path == path }
 if instances.isEmpty { exit(0) }
-guard
-    let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-        as? [[String: Any]]
-else {
-    print("Could not check for an active capture.")
-    exit(1)
-}
-for app in instances {
-    if windows.contains(where: { window in
-        guard window[kCGWindowOwnerPID as String] as? Int32 == app.processIdentifier else { return false }
-        return window[kCGWindowLayer as String] as? Int == NSWindow.Level.statusBar.rawValue + 1
-            || ["Preview", "Edit Screenshot", "Crop Screenshot"].contains(window[kCGWindowName as String] as? String ?? "")
-    }) {
-        print("Finish the current capture before updating Kiri.")
+// Older builds cannot veto termination, so leave them running with any window visible.
+if Bundle(path: path)?.infoDictionary?["KiriProtectsActiveCapture"] as? Bool != true {
+    let pids = Set(instances.map(\.processIdentifier))
+    guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+        as? [[String: Any]],
+        !windows.contains(where: { pids.contains($0[kCGWindowOwnerPID as String] as? Int32 ?? -1) })
+    else {
+        print("Close Kiri’s windows before updating this version.")
         exit(1)
     }
 }
 for app in instances {
-    app.terminate()
+    guard app.terminate() else { exit(1) }
     let deadline = Date().addingTimeInterval(5)
     while !app.isTerminated && Date() < deadline {
         RunLoop.current.run(until: Date().addingTimeInterval(0.1))

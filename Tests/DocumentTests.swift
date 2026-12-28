@@ -66,7 +66,6 @@ extension Smoke {
         try reject(edit + ["--add", marks], "invalid_marks")
         try reject(edit + ["--id", "save", "--delete", "--add", marks], "invalid_arguments")
         precondition(!manager.fileExists(atPath: output.path))
-        // A missing preview must have no effect on rendering.
         try manager.removeItem(at: input.appendingPathComponent("preview.png"))
         let edited = try run(patch + [#"{"to":[420,300]}"#])
         let second = try run(["inspect", output.path])

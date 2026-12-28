@@ -45,7 +45,6 @@ struct AgentError: Error {
     }
 }
 
-// Only explicit configuration requests can change preferences in the running app.
 @MainActor enum AgentCLI {
     typealias Object = [String: Any]
 
@@ -275,7 +274,7 @@ struct AgentError: Error {
         }
         let choice = format ?? (output?.pathExtension.lowercased() == "kiri" ? .kiri : .png)
         let url = try choice.destination(output)
-        // A working document needs the clean pixels from this exact capture. Draw its marks locally.
+        // Editable documents need the unmarked pixels from the same capture.
         let renderedMarks = choice == .png ? (marks ?? []) : []
         let result: Object
         let png: Data
@@ -454,7 +453,7 @@ extension AgentCLI {
                 parts.append(image)
             } else {
                 for region in regions {
-                    parts.append(try await Display.snapshot(region, scale: scale, excludeSelfOn: nil))
+                    parts.append(try await Display.snapshot(region, scale: scale))
                 }
             }
             if parts.count == 1, let only = parts.first, only.rect == rect {
@@ -469,8 +468,7 @@ extension AgentCLI {
         }
     }
 
-    // macOS briefly overshoots a window's final size while opening it. Pin the
-    // original window even if focus changes, and wait for its geometry to settle.
+    // Opening animations can overshoot the window's final size.
     static func settled(_ target: WindowTarget) async throws -> WindowTarget {
         var previous = target
         for _ in 0..<5 {

@@ -59,6 +59,7 @@ import AppKit
         ctx.fill(CGRect(x: 0, y: 500, width: 1600, height: 500))
         let screen = Display(
             rect: CGRect(x: -800, y: -50, width: 800, height: 500), scale: 2, image: ctx.makeImage()!)
+        try exerciseLanguages(screen)
         let other = Display(rect: CGRect(x: 0, y: 0, width: 800, height: 500), scale: 2, image: ctx.makeImage()!)
         let selection = CGRect(x: -300, y: 100, width: 200, height: 180)
         var art = Artwork(rect: selection)
@@ -102,16 +103,16 @@ import AppKit
             with: .keyDown, location: .zero, modifierFlags: [.control, .command], timestamp: 0, windowNumber: 0,
             context: nil, characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0)!
         precondition(Shortcut.from(shortcutEvent) == .standard)
-        let settings = ShortcutPanel()
+        let settings = SettingsPanel()
         let standardHeight = settings.frame.height
         let controls = settings.contentView!.subviews
         let capture = controls.first { $0.accessibilityIdentifier() == "kiri.capture.now" } as! NSButton
-        precondition(capture.action == #selector(ShortcutPanel.shoot) && capture.keyEquivalent == "\r")
+        precondition(capture.action == #selector(SettingsPanel.shoot) && capture.keyEquivalent == "\r")
         precondition(!controls.contains { $0.accessibilityIdentifier() == "kiri.open" })
         func checkStartupPanel() {
-            for (name, text) in [("running", "installed and running"), ("close", "close this window")] {
+            for name in ["running", "close"] {
                 let label = controls.first { $0.accessibilityIdentifier() == "kiri.status.\(name)" } as! NSTextField
-                precondition(!label.isHidden && label.stringValue.contains(text))
+                precondition(!label.isHidden && label.intrinsicContentSize.width > 0)
                 precondition(label.intrinsicContentSize.width <= label.frame.width)
                 precondition(settings.contentView!.bounds.contains(label.frame))
                 precondition(!controls.contains { $0 !== label && !$0.isHidden && $0.frame.intersects(label.frame) })
@@ -138,7 +139,6 @@ import AppKit
         let permission = PermissionPanel()
         let overlay = Overlay(display: screen, session: s)
         s.panels = [overlay]
-        // A transparent label should expose the screenshot even where its line passes.
         let segment = Mark(
             tool: .arrow, color: .blue, width: 4, fontSize: 18,
             points: [CGPoint(x: -280, y: 150), CGPoint(x: -120, y: 150)], text: "Label")
@@ -171,6 +171,10 @@ import AppKit
                 view.layoutSubtreeIfNeeded()
                 let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
                 view.cacheDisplay(in: view.bounds, to: rep)
+                if view === overlay.canvas, let context = NSGraphicsContext(bitmapImageRep: rep)?.cgContext {
+                    context.setBlendMode(.destinationOver)
+                    context.draw(screen.image, in: CGRect(x: 0, y: 0, width: rep.pixelsWide, height: rep.pixelsHigh))
+                }
                 try rep.representation(using: .png, properties: [:])!.write(
                     to: URL(fileURLWithPath: ".build/\(name).png"))
             }
@@ -191,10 +195,9 @@ import AppKit
         panel.ignoresMouseEvents = true
         panel.onTrial = { trials += 1 }
         panel.present(retry: true)
-        let buttons = panel.contentView!.subviews.compactMap { $0 as? NSButton }
         panel.dismissIfGranted()
         precondition(panel.isVisible && checks == 1)
-        buttons.first(where: { $0.title == "Test Capture" })!.performClick(nil)
+        press("kiri.permission.test", in: panel)
         precondition(trials == 1)
         allowed = true
         for _ in 0..<30 where panel.isVisible {
@@ -288,7 +291,6 @@ import AppKit
         precondition(s.art!.selected!.contains(mid))
         s.undo()
         precondition(s.art!.selected == arrow)
-        // Dragging a connected endpoint can detach it. Undo must also restore its binding.
         drag(target, CGPoint(x: -390, y: 240))
         precondition(s.art!.selected?.end == nil)
         s.undo()
@@ -335,7 +337,9 @@ import AppKit
         let plain = s.art!.selected!
         precondition(plain.arrowheads == .none && s.tool == .select)
         func hasLabelBackground() -> Bool {
-            s.bar.styleMenu()?.item(withTitle: "Label Background")?.submenu != nil
+            s.bar.styleMenu()!.items.compactMap(\.submenu).flatMap(\.items).contains {
+                $0.representedObject as? Format == .labelBackground(nil)
+            }
         }
         precondition(!hasLabelBackground())
         let at = LineRoute(plain).point(at: 0.3)

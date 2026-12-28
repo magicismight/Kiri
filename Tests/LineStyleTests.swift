@@ -7,18 +7,20 @@ extension Smoke {
         s.select(screen.rect)
         let a = CGPoint(x: screen.rect.minX + 60, y: screen.rect.minY + 80)
         let b = CGPoint(x: a.x + 360, y: a.y)
-        func choose(_ name: String, _ value: String, menu: NSMenu? = nil) {
-            let rows = (menu ?? s.bar.styleMenu()!).item(withTitle: name)!.submenu!
+        func choose(_ value: Format, menu: NSMenu? = nil) {
+            func row(in menu: NSMenu) -> NSMenuItem {
+                menu.items.compactMap(\.submenu).flatMap(\.items).first { $0.representedObject as? Format == value }!
+            }
+            let menu = menu ?? s.bar.styleMenu()!
+            let item = row(in: menu)
+            let rows = item.menu!
             precondition(rows.items.filter { $0.state == .on }.count == 1)
-            let item = rows.item(withTitle: value)!
             precondition(item.image != nil && NSApp.sendAction(item.action!, to: item.target, from: item))
-            precondition(
-                s.bar.styleMenu()!.item(withTitle: name)!.submenu!.item(withTitle: value)!.state == .on)
+            precondition(row(in: s.bar.styleMenu()!).state == .on)
         }
 
-        // Configure a line before drawing it, then right-click a gap between its dashes.
         s.pick(.arrow, arrowheads: Arrowheads.none)
-        choose("Line Style", "Dashed")
+        choose(.pattern(.dashed))
         s.apply(.width(4))
         s.down(at: a)
         s.drag(to: b)
@@ -35,12 +37,12 @@ extension Smoke {
         s.pick(.select)
         let menu = s.lineMenu(at: gap)!
         precondition(s.art?.selection == line.id)
-        choose("Arrowheads", "Both", menu: menu)
+        choose(.arrowheads(.both), menu: menu)
         let both = s.art!.selected!
         let left = CGPoint(x: a.x + 13, y: a.y + 7)
         let right = CGPoint(x: b.x - 13, y: b.y - 7)
         precondition(covered(both.strokePath, left) && covered(both.strokePath, right))
-        choose("Arrowheads", "Start")
+        choose(.arrowheads(.start))
         let start = s.art!.selected!
         precondition(covered(start.strokePath, left) && !covered(start.strokePath, right))
         s.undo()
@@ -53,11 +55,11 @@ extension Smoke {
         labeled.labelBackground = .white
         s.put(labeled)
         for path in ArrowStyle.allCases {
-            choose("Path", path.rawValue)
+            choose(.arrow(path))
             let before = s.art!.selected!
             var renders = Set<Data>()
             for pattern in LinePattern.allCases {
-                choose("Line Style", pattern.rawValue.capitalized)
+                choose(.pattern(pattern))
                 let updated = s.art!.selected!
                 precondition(
                     updated.id == line.id && updated.points == before.points && updated.arrowStyle == path)

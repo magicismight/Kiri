@@ -6,15 +6,6 @@ enum Tool: String, CaseIterable {
     case arrow = "arrow.up.right"
     case pen = "scribble"
     case text = "textformat"
-    var hint: String {
-        switch self {
-        case .select: "Select or Move · V"
-        case .box: "Rectangle · R"
-        case .arrow: "Arrow · A    Line · L"
-        case .pen: "Pen · P"
-        case .text: "Text · T"
-        }
-    }
 }
 
 struct Mark: Equatable {
@@ -99,7 +90,7 @@ struct Mark: Equatable {
         end = nil
     }
 
-    @MainActor func draw(highlighted: Bool = false) {
+    func draw(highlighted: Bool = false) {
         guard let a = points.first else { return }
         if tool == .text {
             (text as NSString).draw(at: a, withAttributes: [.foregroundColor: color, .font: font])
@@ -109,7 +100,6 @@ struct Mark: Equatable {
         stroke.lineJoinStyle = .round
         stroke.lineCapStyle = .round
         let hasLabel = tool == .arrow && !text.isEmpty
-        // Leave the original pixels under the text intact, including when selected.
         let clip = hasLabel && labelBackground == nil ? NSGraphicsContext.current?.cgContext : nil
         if let clip {
             clip.saveGState()
@@ -134,7 +124,7 @@ struct Mark: Equatable {
     }
 }
 
-struct Artwork {
+struct Artwork: Sendable {
     var rect: CGRect
     var marks: [Mark] = []
     var selection: UUID?
@@ -195,7 +185,7 @@ struct Artwork {
         displays.filter { $0.rect.intersects(rect) }.map(\.scale).max() ?? 1
     }
 
-    @MainActor func render(_ displays: [Display], window: Display?) -> CGImage? {
+    func render(_ displays: [Display], window: Display?) -> CGImage? {
         let scale = window?.scale ?? scale(on: displays)
         let width = Int((rect.width * scale).rounded())
         let height = Int((rect.height * scale).rounded())

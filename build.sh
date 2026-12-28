@@ -10,6 +10,7 @@ if [[ ! -f "$app/Resources/Kiri.icns" || Resources/Icon.jpg -nt "$app/Resources/
     iconutil -c icns .build/Kiri.iconset -o "$app/Resources/Kiri.icns"
 fi
 cp Resources/Info.plist "$app/"
+cp -R Resources/*.lproj "$app/Resources/"
 kiri_build_inputs > "$app/Resources/BuildInputs"
 for skill in install-kiri kiri-screenshot; do
     mkdir -p "$app/Resources/Skills/$skill"

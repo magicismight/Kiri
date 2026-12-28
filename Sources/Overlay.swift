@@ -22,7 +22,20 @@ import AppKit
         backgroundColor = .black
         hasShadow = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        contentView = canvas
+        // A separate layer avoids repainting millions of frozen pixels on each hover.
+        if session.sourceURL == nil, let body = contentView {
+            body.wantsLayer = true
+            let background = CALayer()
+            background.frame = body.bounds
+            background.contents = display.image
+            background.contentsScale = display.scale
+            background.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+            body.layer?.addSublayer(background)
+            canvas.autoresizingMask = [.width, .height]
+            body.addSubview(canvas)
+        } else {
+            contentView = canvas
+        }
         setFrame(canvas.viewport.flip(session.height), display: true)
     }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
@@ -30,7 +43,7 @@ import AppKit
 
 @MainActor final class Canvas: NSView {
     override var isFlipped: Bool { true }
-    override var isOpaque: Bool { true }
+    override var isOpaque: Bool { session?.editor == nil && session?.sourceURL != nil }
     private var preview: DragPreview?
     let display: Display
     var viewport: CGRect
@@ -44,6 +57,31 @@ import AppKit
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    override var wantsUpdateLayer: Bool {
+        guard let session, session.sourceURL == nil, session.editor == nil, session.single == nil,
+            !session.loading else {
+            return false
+        }
+        guard let art = session.art else { return true }
+        if art.marks.isEmpty && session.draft == nil { return true }
+        return !art.rect.insetBy(dx: -8, dy: -8).intersects(viewport)
+    }
+    override func updateLayer() {
+        guard let session, let layer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        layer.contents = nil
+        if preview == nil { preview = DragPreview(layer: layer, screen: viewport, framing: true) }
+        if let art = session.art {
+            let toolbar = toolbarFrame?.offsetBy(dx: -viewport.minX, dy: -viewport.minY)
+            preview?.select(
+                art.rect, scale: art.scale(on: session.screens), settled: session.gesture == nil, toolbar: toolbar)
+        } else {
+            preview?.hover(session.hover)
+        }
+    }
+
     func showPreview(_ action: Gesture.Action, in session: Session) -> Bool {
         guard let layer, let art = session.art else { return false }
         let framing: Bool
@@ -53,6 +91,7 @@ import AppKit
             framing = true
         case .draw:
             guard let draft = session.draft, draft.points.count > 1 else { return false }
+            if wantsUpdateLayer { return true }
             framing = false
         default: return false
         }
@@ -72,8 +111,10 @@ import AppKit
     }
 
     func refresh() {
-        preview?.remove()
-        preview = nil
+        if !wantsUpdateLayer || preview?.framing == false {
+            preview?.remove()
+            preview = nil
+        }
         needsDisplay = true
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -148,19 +189,10 @@ import AppKit
         let screen = viewport
         ctx.translateBy(x: -screen.minX, y: -screen.minY)
         let editor = session.editor
-        if let editor {
-            NSColor.windowBackgroundColor.setFill()
-            screen.fill()
-            ctx.saveGState()
-            ctx.clip(to: editor.sourceBounds)
-            for layer in editor.layers where layer.rect.intersects(screen) { layer.draw(operation: .sourceOver) }
-            ctx.restoreGState()
-        } else if session.sourceURL != nil {
+        if editor == nil, session.sourceURL != nil {
             NSColor.windowBackgroundColor.setFill()
             screen.fill()
             display.draw(operation: .sourceOver)
-        } else {
-            display.draw()
         }
         if editor == nil, let single = session.single {
             NSColor(white: 0.13, alpha: 1).setFill()
@@ -222,17 +254,13 @@ import AppKit
                 if editor == nil, r.intersects(screen) {
                     let scale = session.single?.scale ?? art.scale(on: session.screens)
                     badge(
-                        "\(Int((r.width*scale).rounded())) × \(Int((r.height*scale).rounded()))",
+                        L10n.leftToRight("\(Int((r.width * scale).rounded())) × \(Int((r.height * scale).rounded()))"),
                         at: CGPoint(x: max(screen.minX + 10, r.minX), y: max(screen.minY + 10, r.minY - 32)))
                 }
             }
         }
-        if session.art == nil {
-            badge(
-                "Drag to select    Click a window    ⌘A This display    ⇧⌘A All displays",
-                at: CGPoint(x: screen.midX, y: screen.maxY - 84), centered: true)
-        } else if session.loading {
-            badge("Capturing window…", at: CGPoint(x: screen.midX, y: screen.midY), centered: true)
+        if session.loading {
+            badge(L("Capturing window…"), at: CGPoint(x: screen.midX, y: screen.midY), centered: true)
         }
     }
 

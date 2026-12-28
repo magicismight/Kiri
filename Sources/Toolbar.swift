@@ -1,54 +1,18 @@
 import AppKit
 
-enum Format {
-    case color(NSColor)
-    case width(CGFloat)
-    case fontSize(CGFloat)
-    case border(NSColor?)
-    case borderWidth(CGFloat)
-    case arrow(ArrowStyle)
-    case arrowheads(Arrowheads)
-    case pattern(LinePattern)
-    case labelBackground(NSColor?)
+private extension Tool {
+    @MainActor var hint: String {
+        switch self {
+        case .select: L("Select or move") + " · " + L10n.leftToRight("V")
+        case .box: L("Rectangle") + " · " + L10n.leftToRight("R")
+        case .arrow: L("Arrow") + " · " + L10n.leftToRight("A") + "    " + L("Line") + " · " + L10n.leftToRight("L")
+        case .pen: L("Pen") + " · " + L10n.leftToRight("P")
+        case .text: L("Text") + " · " + L10n.leftToRight("T")
+        }
+    }
 }
 
 extension Session {
-    func apply(_ format: Format) {
-        if var mark = art?.selected {
-            switch format {
-            case .color(let c): mark.color = c
-            case .width(let value): mark.width = value
-            case .fontSize(let size): mark.fontSize = size
-            case .border(let c): mark.border = c
-            case .borderWidth(let value):
-                mark.width = value
-                if mark.border == nil { mark.border = mark.color }
-            case .arrow(let style):
-                if mark.arrowStyle != style { mark.bend = .zero }
-                mark.arrowStyle = style
-            case .arrowheads(let ends): mark.arrowheads = ends
-            case .pattern(let pattern): mark.pattern = pattern
-            case .labelBackground(let c): mark.labelBackground = c
-            }
-            put(mark)
-        } else {
-            switch format {
-            case .color(let c): color = c
-            case .width(let value): width = value
-            case .fontSize(let size): fontSize = size
-            case .border(let c): border = c
-            case .borderWidth(let value):
-                borderWidth = value
-                if border == nil { border = color }
-            case .arrow(let style): arrowStyle = style
-            case .arrowheads(let ends): arrowheads = ends
-            case .pattern(let value): pattern = value
-            case .labelBackground: return
-            }
-            bar.update()
-        }
-    }
-
     func lineMenu(at point: CGPoint) -> NSMenu? {
         guard let line = art?.hit(point), line.tool == .arrow else { return nil }
         commitText()
@@ -78,9 +42,9 @@ extension LinePattern {
     }
 }
 
-// Drawing the highlight on the button keeps pointer feedback local to the palette.
 @MainActor private final class PaletteButton: NSButton {
     private var hovering = false
+    var inPreview = false
     var isCurrent = false {
         didSet {
             guard oldValue != isCurrent else { return }
@@ -112,9 +76,14 @@ extension LinePattern {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let accent = NSColor.controlAccentColor
             let hover = NSColor.labelColor.withAlphaComponent(0.09)
-            layer?.backgroundColor =
-                (isCurrent ? accent : hovering && isEnabled ? hover : NSColor.clear).cgColor
-            contentTintColor = isCurrent ? .alternateSelectedControlTextColor : .labelColor
+            if inPreview && isCurrent {
+                layer?.backgroundColor = accent.withAlphaComponent(0.14).cgColor
+                contentTintColor = accent
+            } else {
+                layer?.backgroundColor =
+                    (isCurrent ? accent : hovering && isEnabled ? hover : NSColor.clear).cgColor
+                contentTintColor = isCurrent ? .alternateSelectedControlTextColor : .labelColor
+            }
         }
     }
 }
@@ -141,22 +110,27 @@ extension LinePattern {
     private var swatchColor: NSColor?
     private var showingLine = false
     private let palette: [(String, NSColor)] = [
-        ("Red", .systemRed), ("Orange", .systemOrange), ("Yellow", .systemYellow), ("Green", .systemGreen),
-        ("Blue", .systemBlue), ("Purple", .systemPurple), ("White", .white), ("Black", .black),
+        (L("Red"), .systemRed), (L("Orange"), .systemOrange), (L("Yellow"), .systemYellow), (L("Green"), .systemGreen),
+        (L("Blue"), .systemBlue), (L("Purple"), .systemPurple), (L("White"), .white), (L("Black"), .black),
     ]
 
-    init(_ session: Session, includesExport: Bool = true) {
+    init(_ session: Session? = nil, inPreview: Bool = false) {
         self.session = session
         super.init(frame: .zero)
         wantsLayer = true
         clipsToBounds = false
         setAccessibilityRole(.toolbar)
-        setAccessibilityLabel("Annotations")
-        buildControls(includesExport: includesExport)
+        setAccessibilityLabel(L("Annotations"))
+        buildControls(inPreview: inPreview)
         refreshAppearance()
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    func attach(to session: Session) {
+        self.session = session
+        session.bar = self
+    }
 
     // A click in a gap between groups must never start a new capture on the canvas.
     override func mouseDown(with event: NSEvent) {}
@@ -169,7 +143,6 @@ extension LinePattern {
     }
 
     private func refreshAppearance() {
-        // Stabilize the glass when moving between bright and dark regions of the same screenshot.
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
             let solid = contrast || NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
@@ -184,41 +157,59 @@ extension LinePattern {
         }
     }
 
-    private func buildControls(includesExport: Bool) {
+    private func buildControls(inPreview: Bool) {
         typealias Item = (Action, String, String)
         let tools: [Item] = Tool.allCases.map { (.tool($0), $0.rawValue, $0.hint) }
         var sections: [[Item]] = [
-            tools + [(.color, "circle.fill", "Color"), (.format, "slider.horizontal.3", "Style")],
+            tools + [(.color, "circle.fill", L("Color")), (.format, "slider.horizontal.3", L("Style"))],
             [
-                (.undo, "arrow.uturn.backward", "Undo · ⌘Z"), (.redo, "arrow.uturn.forward", "Redo · ⇧⌘Z"),
-                (.clear, "eraser", "Clear All Annotations · ⇧Delete"),
+                (.undo, "arrow.uturn.backward", L("Undo") + " · " + L10n.leftToRight("⌘Z")), (.redo, "arrow.uturn.forward", L("Redo") + " · " + L10n.leftToRight("⇧⌘Z")),
+                (.clear, "eraser", L("Clear all annotations") + " · " + L10n.leftToRight("⇧⌫")),
             ],
         ]
-        if includesExport {
+        if !inPreview {
             sections.append([
-                (.cancel, "xmark", "Cancel Capture · ⌘W"), (.save, "square.and.arrow.down", "Save PNG · ⌘S"),
-                (.copy, "doc.on.doc", "Copy · ⌘C or Return"),
+                (.cancel, "xmark", L("Cancel capture") + " · " + L10n.leftToRight("⌘W")), (.save, "square.and.arrow.down", L("Save PNG") + " · " + L10n.leftToRight("⌘S")),
+                (.copy, "doc.on.doc", L("Copy") + " · " + L10n.leftToRight("⌘C / ↩")),
             ])
         }
         let strip = NSView()
+        userInterfaceLayoutDirection = UILayout.direction
+        let totalWidth = sections.reduce(CGFloat(0)) { $0 + CGFloat($1.count) * Metrics.step + 2 * Metrics.inset }
+            + Metrics.formatGap + CGFloat(sections.count - 1) * Metrics.sectionGap
+        func separate(at x: CGFloat, in view: NSView) {
+            let line = NSBox(frame: CGRect(x: x, y: 12, width: 1, height: 16))
+            line.boxType = .separator
+            view.addSubview(line)
+        }
         var x: CGFloat = 0
         for section in sections {
             let row = NSView()
             var offset = Metrics.inset
             for (action, name, hint) in section {
                 if action == .color {
-                    let line = NSBox(
-                        frame: CGRect(x: offset + Metrics.formatGap / 2, y: 12, width: 1, height: 16))
-                    line.boxType = .separator
-                    row.addSubview(line)
+                    separate(at: offset + Metrics.formatGap / 2, in: row)
                     offset += Metrics.formatGap
                 }
                 let button = makeButton(action, name, hint)
+                if inPreview {
+                    button.inPreview = true
+                    button.layer?.cornerRadius = 8
+                }
                 button.setFrameOrigin(CGPoint(x: offset + 1, y: Metrics.inset))
                 row.addSubview(button)
                 offset += Metrics.step
             }
-            let frame = CGRect(x: x, y: 0, width: offset + Metrics.inset, height: Metrics.height)
+            let width = offset + Metrics.inset
+            let frame = UILayout.frame(CGRect(x: x, y: 0, width: width, height: Metrics.height), in: totalWidth)
+            for view in row.subviews { view.frame = UILayout.frame(view.frame, in: width) }
+            x += width + Metrics.sectionGap
+            if inPreview {
+                if frame.minX > 0 { separate(at: frame.minX - Metrics.sectionGap / 2, in: strip) }
+                row.frame = frame
+                strip.addSubview(row)
+                continue
+            }
             let backing = CALayer()
             backing.frame = frame
             backing.cornerRadius = frame.height / 2
@@ -236,10 +227,13 @@ extension LinePattern {
             row.frame = glass.bounds
             glass.contentView = row
             strip.addSubview(glass)
-            x = frame.maxX + Metrics.sectionGap
         }
-        setFrameSize(NSSize(width: x - Metrics.sectionGap, height: Metrics.height))
+        setFrameSize(NSSize(width: totalWidth, height: Metrics.height))
         strip.frame = bounds
+        if inPreview {
+            addSubview(strip)
+            return
+        }
         let container = NSGlassEffectContainerView(frame: bounds)
         container.contentView = strip
         addSubview(container)
@@ -248,6 +242,7 @@ extension LinePattern {
     private func makeButton(_ action: Action, _ name: String, _ hint: String) -> PaletteButton {
         let symbol = NSImage(systemSymbolName: name, accessibilityDescription: hint)!
         let b = PaletteButton(image: symbol, target: self, action: #selector(pressed))
+        UILayout.orient(b)
         b.imagePosition = .imageOnly
         b.bezelStyle = .toolbar
         b.isBordered = false
@@ -307,16 +302,16 @@ extension LinePattern {
                 if color != swatchColor {
                     swatchColor = color
                     b.image = swatch(for: color)
-                    let name = palette.first { $0.1 == color }?.0 ?? "Custom"
+                    let name = palette.first { $0.1 == color }?.0 ?? L("Custom")
                     b.setAccessibilityValue(name)
-                    b.toolTip = "Color · \(name)"
+                    b.toolTip = L("Color") + " · " + name
                 }
             case .format:
                 let tool = mark?.tool ?? s.tool
                 let hint =
                     tool == .text
-                    ? "Style · Border and Text Size"
-                    : tool == .arrow ? "Style · Line, Path and Arrowheads" : "Style"
+                    ? L("Border and text size")
+                    : tool == .arrow ? L("Line style, path and arrowheads") : L("Style")
                 b.toolTip = hint
                 b.setAccessibilityLabel(hint)
             case .undo: b.isEnabled = !s.past.isEmpty || s.typing != nil
@@ -352,6 +347,10 @@ extension LinePattern {
 
     private func menu(for action: Action, in s: Session) -> NSMenu {
         let menu = NSMenu()
+        menu.userInterfaceLayoutDirection = UILayout.direction
+        func points(_ number: CGFloat) -> String {
+            L("%@ pt", Int(number).formatted(.number.locale(Locale(identifier: L10n.code))))
+        }
         let mark = s.art?.selected
         let border = mark == nil ? s.border : mark?.border
         func item(_ title: String, _ value: Format, _ selected: Bool, image: NSImage? = nil, in list: NSMenu)
@@ -374,38 +373,39 @@ extension LinePattern {
                 parent.submenu = nested
             }
             if tool == .arrow {
-                group("Line Style", .pattern, "line.diagonal")
+                group(L("Line style"), .pattern, "line.diagonal")
             }
             if tool == .text {
-                group("Border", .border, "rectangle")
+                group(L("Border"), .border, "rectangle")
             } else {
-                group("Line Width", .width, "lineweight")
+                group(L("Line width"), .width, "lineweight")
             }
             if tool == .arrow {
-                group("Path", .style, (mark?.arrowStyle ?? s.arrowStyle).symbol)
-                group("Arrowheads", .arrowheads, (mark?.arrowheads ?? s.arrowheads).symbol)
+                group(L("Path"), .style, (mark?.arrowStyle ?? s.arrowStyle).symbol)
+                group(L("Arrowheads"), .arrowheads, (mark?.arrowheads ?? s.arrowheads).symbol)
                 if mark?.text.isEmpty == false {
-                    group("Label Background", .labelBackground, "character.textbox")
+                    group(L("Label background"), .labelBackground, "character.textbox")
                 }
             }
             if [.select, .arrow, .text].contains(tool) {
-                group("Text Size", .size, "textformat.size")
+                group(L("Text size"), .size, "textformat.size")
             }
         case .border, .color, .labelBackground:
             if action == .labelBackground {
-                item("No Background", .labelBackground(nil), mark?.labelBackground == nil, in: menu)
+                item(L("No background"), .labelBackground(nil), mark?.labelBackground == nil, in: menu)
                 menu.addItem(.separator())
             } else if action == .border {
                 if border == nil {
-                    item("Add Border", .border(mark?.color ?? s.color), false, in: menu)
+                    item(L("Add border"), .border(mark?.color ?? s.color), false, in: menu)
                 } else {
-                    item("Remove Border", .border(nil), false, in: menu)
+                    item(L("Remove border"), .border(nil), false, in: menu)
                 }
                 let widths = NSMenu()
+                widths.userInterfaceLayoutDirection = UILayout.direction
                 for w: CGFloat in [1, 2, 3, 4, 6, 8] {
-                    item("\(Int(w)) pt", .borderWidth(w), w == (mark?.width ?? s.borderWidth), in: widths)
+                    item(points(w), .borderWidth(w), w == (mark?.width ?? s.borderWidth), in: widths)
                 }
-                menu.addItem(withTitle: "Border Width", action: nil, keyEquivalent: "").submenu = widths
+                menu.addItem(withTitle: L("Border width"), action: nil, keyEquivalent: "").submenu = widths
                 menu.addItem(.separator())
             }
             for (name, color) in palette {
@@ -428,27 +428,27 @@ extension LinePattern {
             }
         case .width:
             for w: CGFloat in [1, 2, 3, 4, 6, 8, 12, 16] {
-                item("\(Int(w)) pt", .width(w), w == (mark?.width ?? s.width), in: menu)
+                item(points(w), .width(w), w == (mark?.width ?? s.width), in: menu)
             }
         case .size:
             for size: CGFloat in [12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 80, 96] {
-                item("\(Int(size)) pt", .fontSize(size), size == (mark?.fontSize ?? s.fontSize), in: menu)
+                item(points(size), .fontSize(size), size == (mark?.fontSize ?? s.fontSize), in: menu)
             }
         case .pattern:
             for pattern in LinePattern.allCases {
-                item(pattern.rawValue.capitalized, .pattern(pattern), pattern == (mark?.pattern ?? s.pattern),
-                     image: pattern.sample, in: menu)
+                let label = L(pattern == .dashDot ? "Dash-dot" : pattern.rawValue.capitalized)
+                item(label, .pattern(pattern), pattern == (mark?.pattern ?? s.pattern), image: pattern.sample, in: menu)
             }
         case .arrowheads:
             for ends in Arrowheads.allCases {
-                item(ends.rawValue.capitalized, .arrowheads(ends), ends == (mark?.arrowheads ?? s.arrowheads),
+                item(L(ends.rawValue.capitalized), .arrowheads(ends), ends == (mark?.arrowheads ?? s.arrowheads),
                      image: NSImage(systemSymbolName: ends.symbol, accessibilityDescription: nil), in: menu)
             }
         case .style:
             for style in ArrowStyle.allCases {
                 item(
-                    style.rawValue, .arrow(style), style == (mark?.arrowStyle ?? s.arrowStyle),
-                    image: NSImage(systemSymbolName: style.symbol, accessibilityDescription: style.rawValue),
+                    L(style.rawValue), .arrow(style), style == (mark?.arrowStyle ?? s.arrowStyle),
+                    image: NSImage(systemSymbolName: style.symbol, accessibilityDescription: L(style.rawValue)),
                     in: menu)
             }
         default: break

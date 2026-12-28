@@ -3,7 +3,6 @@ import ImageIO
 import UniformTypeIdentifiers
 
 enum PNG {
-    // Image I/O owns only the immutable rendered pixels. No views cross threads.
     static func encode(_ image: CGImage) -> Data? {
         let data = NSMutableData()
         guard let writer = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)
@@ -14,47 +13,31 @@ enum PNG {
     }
 
     static func write(_ image: CGImage, to url: URL) async throws {
-        try await Task.detached(priority: .userInitiated) {
-            guard let data = encode(image) else { throw CocoaError(.fileWriteUnknown) }
-            try data.write(to: url, options: .atomic)
-        }.value
+        try await PNGExport { image }.save(to: url)
     }
 }
 
-// Publish the item immediately. A paste waits only for this item's bytes. If the
-// user copies something else first, no later task can replace the new clipboard.
-final class CopiedPNG: NSObject, NSPasteboardItemDataProvider, @unchecked Sendable {
+final class PNGExport: @unchecked Sendable {
     private let queue = DispatchQueue(label: "Kiri.PNG", qos: .userInitiated)
     private var data: Data?  // Accessed only on queue.
 
-    init(_ image: CGImage) {
-        super.init()
-        queue.async { self.data = PNG.encode(image) }
-    }
-
-    func pasteboard(
-        _ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType
-    ) {
-        if let bytes = queue.sync(execute: { data }) {
-            item.setData(bytes, forType: type)
+    init(render: @escaping @Sendable () -> CGImage?) {
+        queue.async {
+            self.data = autoreleasepool { render().flatMap(PNG.encode) }
         }
     }
 
-    @MainActor @discardableResult
-    static func write(_ image: CGImage, to board: NSPasteboard) throws -> CopiedPNG {
-        let copy = CopiedPNG(image)
-        try copy.publish(to: board)
-        return copy
+    var bytes: Data? {
+        get async {
+            await withCheckedContinuation { continuation in
+                queue.async { continuation.resume(returning: self.data) }
+            }
+        }
     }
 
-    @MainActor func publish(to board: NSPasteboard) throws {
-        let item = NSPasteboardItem()
-        guard item.setDataProvider(self, forTypes: [.png]) else { throw CocoaError(.fileWriteUnknown) }
-        board.clearContents()
-        guard board.writeObjects([item]) else { throw CocoaError(.fileWriteUnknown) }
-    }
+    // AppKit requires the promised bytes before a paste or drag callback returns.
+    func promisedData() -> Data? { queue.sync { data } }
 
-    // The preview owns the same export even if another application replaces the pasteboard.
     func save(to url: URL) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             queue.async {

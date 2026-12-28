@@ -1,7 +1,7 @@
 import AppKit
 
 extension Smoke {
-    @MainActor static func exerciseSnapshotEditor(board: NSPasteboard) throws {
+    @MainActor static func exerciseSnapshotEditor(board: NSPasteboard) async throws {
         let image = try AgentCLI.readPNG(URL(fileURLWithPath: "docs/frame.png")).image
         let left = Display(rect: CGRect(x: -320, y: -40, width: 320, height: 320), scale: 2, image: image)
         let right = Display(rect: CGRect(x: 0, y: 0, width: 320, height: 320), scale: 2, image: image)
@@ -25,11 +25,34 @@ extension Smoke {
         s.put(text)
         s.pick(.select)
         s.previewSelection()
+        await Clipboard.pendingWrite(to: board)?.value
         let editor = s.editor!
         precondition(editor.sourceBounds == left.rect && editor.layers[0].image === image)
         let canvas = editor.canvas
         precondition(editor.isVisible && canvas.viewport.contains(base) && !s.bar.isHidden)
+        editor.setContentSize(editor.contentMinSize)
+        let buttons = editor.contentView!.subviews.compactMap { $0 as? NSButton }
+        let copy = buttons.first { $0.accessibilityIdentifier() == "kiri.preview.copy" }!
+        let fit = editor.viewMode
+        let dragButton = editor.dragButton
+        precondition(dragButton.image != nil && !dragButton.isHidden && dragButton.isEnabled)
+        precondition(copy.frame.maxX < dragButton.frame.minX && copy.frame.midY == dragButton.frame.midY)
+        precondition(!fit.isHidden && fit.selectedSegment == 0 && fit.window === editor)
+        precondition(!s.bar.subviews.contains { $0 is NSGlassEffectContainerView })
+        func checkFlatGroups(_ view: NSView) {
+            guard !(view is NSButton) else { return }
+            precondition(view.shadow == nil && !(view is NSGlassEffectView))
+            precondition(view.layer?.sublayers?.contains { $0.shadowOpacity > 0 } != true)
+            view.subviews.forEach { checkFlatGroups($0) }
+        }
+        checkFlatGroups(s.bar)
+        precondition(buttons.allSatisfy { !$0.frame.intersects(s.bar.frame) })
         editor.setContentSize(NSSize(width: 720, height: 480))
+        precondition(buttons.allSatisfy { !$0.frame.intersects(s.bar.frame) })
+        let file = try draggedFile(from: editor)
+        let capture = try Data(contentsOf: file)
+        dragButton.finishDrag([])
+        precondition(file.lastPathComponent.hasPrefix("Kiri ") && capture == board.data(forType: .png))
         func mouse(_ type: NSEvent.EventType, _ point: CGPoint, clicks: Int = 1) {
             let local = CGPoint(x: point.x - canvas.viewport.minX, y: point.y - canvas.viewport.minY)
             let event = NSEvent.mouseEvent(
@@ -47,7 +70,6 @@ extension Smoke {
             mouse(.leftMouseDragged, b)
             mouse(.leftMouseUp, b)
         }
-        // Moving a mark on the scaled canvas must preserve the original connection.
         drag(CGPoint(x: -250, y: 30), CGPoint(x: -235, y: 40))
         precondition(s.art!.marks[0].bounds == box.bounds.offsetBy(dx: 15, dy: 10))
         precondition(s.art!.marks[1].points[0] == s.art!.resolve(link))
@@ -76,14 +98,16 @@ extension Smoke {
         precondition(s.art!.rect == base)
         s.redo()
         s.redo()
-        press("kiri.preview.fit", in: editor)
+        fit.selectedSegment = 1
+        precondition(fit.sendAction(fit.action, to: fit.target))
         precondition(canvas.viewport.contains(left.rect) && s.art!.rect == crop && !s.bar.isHidden)
         press("kiri.preview.copy", in: editor)
+        await Clipboard.pendingWrite(to: board)?.value
         let cropped = NSBitmapImageRep(data: board.data(forType: .png)!)!
         precondition(cropped.pixelsWide == 272 && cropped.pixelsHigh == 320)
         precondition(s.editor === editor && s.art!.rect == crop)
         editor.resetCrop()
-        precondition(s.art!.rect == left.rect && s.art!.marks == initial.marks)
+        precondition(fit.isHidden && s.art!.rect == left.rect && s.art!.marks == initial.marks)
         mouse(.leftMouseDown, CGPoint(x: -262, y: 114), clicks: 2)
         precondition(s.typing?.id == text.id)
         s.field!.stringValue = "Two"
@@ -110,13 +134,12 @@ extension Smoke {
         drag(CGPoint(x: -255, y: 180), CGPoint(x: -230, y: 195))
         precondition(s.art?.selected?.tool == .pen)
         press("kiri.preview.copy", in: editor)
+        await Clipboard.pendingWrite(to: board)?.value
         let expected = PNG.encode(s.art!.render([left], window: nil)!)!
         precondition(board.data(forType: .png) == expected)
         press("kiri.preview.cancel", in: editor)
         precondition(s.finished && s.editor == nil)
 
-        // A clicked window stays bounded by the original window, even when its
-        // pixels were taken directly from a larger frozen display.
         let window = WindowTarget(rect: base, id: 0, owner: 0, app: "Fixture", title: "")
         let w = Session([left], targets: [window])
         w.clipboard = board
@@ -131,7 +154,6 @@ extension Smoke {
         windowEditor.performClose(nil)
         precondition(w.finished)
 
-        // An isolated shot of an obscured window takes precedence over screen pixels.
         let occluded = Session([left])
         occluded.clipboard = board
         let region = left.rect.insetBy(dx: 80, dy: 80)
@@ -142,6 +164,7 @@ extension Smoke {
         precondition(occluded.editor!.layers[0].image === occluded.single!.image && occluded.limit == region)
         occluded.editor!.resetCrop()
         occluded.previewSelection()
+        await Clipboard.pendingWrite(to: board)?.value
         precondition(board.data(forType: .png) == PNG.encode(occluded.single!.image))
         occluded.finish()
 
@@ -151,6 +174,7 @@ extension Smoke {
         multi.previewSelection()
         precondition(multi.editor!.layers.count == 2 && multi.limit == left.rect.union(right.rect))
         multi.finish()
+        await Clipboard.pendingWrite(to: board)?.value
         print(
             "Passed snapshot editing, scaled gestures, crop history, restored marks, window and display bounds"
         )

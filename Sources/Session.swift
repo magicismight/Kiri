@@ -10,7 +10,10 @@ import UniformTypeIdentifiers
     let viewport: CGRect?
     var panels: [CanvasPanel] = []
     var editor: SnapshotEditor? { panels.first as? SnapshotEditor }
-    var single: Display?
+    var single: Display? {
+        didSet { preparedPreview = nil }
+    }
+    var preparedPreview: PreviewCopy?
     private(set) var windowBounds: CGRect?
     var limit: CGRect { editor?.sourceBounds ?? single?.rect.intersection(desktop) ?? desktop }
     var pointer = CGPoint.zero
@@ -48,8 +51,6 @@ import UniformTypeIdentifiers
         super.init()
     }
 
-    // The file is the entire editing surface. The surrounding margin exists only
-    // for controls and is never sampled from the desktop or included in the PNG.
     convenience init(file: URL, viewport: CGRect) throws {
         let input = try AgentCLI.readPNG(file)
         let scale = max(
@@ -64,17 +65,22 @@ import UniformTypeIdentifiers
         art = Artwork(rect: frame)
     }
 
-    func show(on screen: NSScreen? = nil) {
+    func show(on screen: NSScreen? = nil, timing: CaptureTiming? = nil) {
         if sourceURL != nil {
             NSApp.activate()
             editSnapshot(on: screen ?? NSScreen.main)
         } else {
-            for display in screens {
+            updatePointer()
+            var ordered = screens
+            if let index = ordered.firstIndex(where: { $0.rect.contains(pointer) }) {
+                ordered.swapAt(0, index)
+            }
+            for display in ordered {
                 let panel = Overlay(display: display, session: self)
                 panels.append(panel)
                 panel.orderFrontRegardless()
+                if panels.count == 1 { timing?.mark("first window ordered") }
             }
-            updatePointer()
             NSApp.activate()
             currentPanel?.makeKeyAndOrderFront(nil)
         }
@@ -123,7 +129,7 @@ import UniformTypeIdentifiers
             return
         }
         guard let art, gesture == nil, !loading else {
-            if art != nil { bar.isHidden = true }
+            bar.isHidden = true
             return
         }
         let panel = panels.max { a, b in
@@ -214,7 +220,7 @@ import UniformTypeIdentifiers
         }
         let target = targets[index]
         let rect = target.rect.intersection(desktop)
-        // A visible window is already in the frozen frame. Recapturing after activation can lose transient UI.
+        // Recapturing after activation can lose open menus.
         guard targets[..<index].contains(where: { $0.rect.intersects(rect) }) else {
             select(rect, window: true)
             return
@@ -272,9 +278,10 @@ import UniformTypeIdentifiers
         else { return }
         let field = NSTextField(string: mark.text)
         field.setAccessibilityIdentifier(line ? "kiri.edit.label" : "kiri.edit.text")
-        field.setAccessibilityLabel(line ? "Line Label" : "Annotation Text")
+        field.setAccessibilityLabel(line ? L("Line label") : L("Annotation text"))
         field.isBordered = false
         field.drawsBackground = false
+        field.baseWritingDirection = .natural
         field.font = mark.font
         field.textColor = mark.color
         field.focusRingType = .none
@@ -283,6 +290,13 @@ import UniformTypeIdentifiers
         field.frame = CGRect(
             x: p.x - canvas.viewport.minX - 2, y: p.y - canvas.viewport.minY,
             width: max(28, min(rect.maxX, canvas.viewport.maxX) - p.x + 2), height: ceil(mark.fontSize * 1.4))
+        if !line && L10n.rtl {
+            let left = max(rect.minX, canvas.viewport.minX)
+            let right = mark.bounds.maxX - 6
+            field.alignment = .right
+            field.frame.origin.x = left - canvas.viewport.minX - 2
+            field.frame.size.width = max(28, right - left + 4)
+        }
         if line {
             let visible = rect.intersection(canvas.viewport)
             let width = min(visible.width, max(140, label.width + 30))
@@ -308,7 +322,12 @@ import UniformTypeIdentifiers
 
     func commitText(cancel: Bool = false) {
         guard let field, var mark = typing else { return }
+        let right = mark.tool == .text && L10n.rtl ? mark.bounds.maxX : nil
         mark.text = field.currentEditor()?.string ?? field.stringValue
+        if let right {
+            let dx = right - mark.bounds.maxX
+            mark.points[0].x += dx
+        }
         self.field = nil
         typing = nil
         field.removeFromSuperview()
@@ -326,7 +345,7 @@ import UniformTypeIdentifiers
     }
 
     func key(_ event: NSEvent) -> Bool {
-        if editor?.attachedSheet != nil { return false }
+        if editor?.attachedSheet != nil || editor?.dragButton.isDragging == true { return false }
         if editor?.writing == true { return true }
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         let cmd = event.modifierFlags.contains(.command)
@@ -401,7 +420,7 @@ import UniformTypeIdentifiers
             case "y": redo()
             case ",": App.shared.showPreferences()
             case "w": finish()
-            case "q": NSApp.terminate(nil)
+            case "q": App.shared.quit()
             default: return false
             }
         } else if key == " " && art == nil {
@@ -423,16 +442,22 @@ import UniformTypeIdentifiers
         return true
     }
 
+    var pngFilename: String {
+        if let sourceURL { return L("%@ annotated", sourceURL.deletingPathExtension().lastPathComponent) + ".png" }
+        return "Kiri " + Date.now.formatted(.iso8601).replacingOccurrences(of: ":", with: "-") + ".png"
+    }
+
     func savePanel() -> NSSavePanel {
         let dialog = NSSavePanel()
         dialog.allowedContentTypes = [.png]
-        dialog.nameFieldStringValue =
-            "Kiri " + Date.now.formatted(.iso8601).replacingOccurrences(of: ":", with: "-") + ".png"
-        if let sourceURL {
-            dialog.directoryURL = sourceURL.deletingLastPathComponent()
-            dialog.nameFieldStringValue = sourceURL.deletingPathExtension().lastPathComponent + " annotated.png"
-        }
+        dialog.nameFieldStringValue = pngFilename
+        if let sourceURL { dialog.directoryURL = sourceURL.deletingLastPathComponent() }
         return dialog
+    }
+
+    func exportPNG(_ art: Artwork) -> PNGExport {
+        let layers = single.map { [$0] } ?? screens.filter { $0.rect.intersects(art.rect) }
+        return PNGExport { [single] in art.render(layers, window: single) }
     }
 
     func output(save: Bool) {
@@ -452,28 +477,23 @@ import UniformTypeIdentifiers
             }
             url = target
         }
-        guard let image = art.render(screens, window: single) else {
-            restoreEditor(error: CocoaError(.fileWriteUnknown))
-            return
-        }
+        let png = exportPNG(art)
         if let url {
             App.shared.busy = true
             Task {
                 defer { App.shared.busy = false }
                 do {
-                    try await PNG.write(image, to: url)
+                    try await png.save(to: url)
                     finish()
                 } catch {
                     restoreEditor(error: error)
                 }
             }
         } else {
-            do {
-                try CopiedPNG.write(image, to: clipboard)
-                finish()
-            } catch {
-                restoreEditor(error: error)
+            Clipboard.copy(png, to: clipboard) { outcome in
+                if case .failed = outcome { NSApp.presentError(CocoaError(.fileWriteUnknown)) }
             }
+            finish()
         }
     }
 

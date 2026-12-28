@@ -21,7 +21,6 @@ extension Smoke {
         precondition(first["input"] as? String == original.path && first["path"] as? String == annotated.path)
         let agentResult = try Data(contentsOf: annotated)
 
-        // Deliberately scale the image to a fractional size on a secondary display.
         let viewport = CGRect(x: -754, y: 172, width: 754, height: 517)
         let editor = try Session(file: annotated, viewport: viewport)
         let panel = Overlay(display: editor.screens[0], session: editor)
@@ -61,17 +60,31 @@ extension Smoke {
         let oldReview = try Data(contentsOf: annotated)
         precondition(initial == oldInput && agentResult == oldReview)
 
-        // Do not change the system clipboard during the test.
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
-        try CopiedPNG.write(image, to: board)
+        let crop = image.cropping(to: CGRect(x: 0, y: 0, width: 8, height: 8))!
+        board.setData(PNG.encode(crop), forType: .png)
+        Clipboard.copy(PNGExport { image }, to: board) { _ in }
+        let generation = board.changeCount
+        precondition(board.data(forType: .png) == PNG.encode(image))
+        await Clipboard.pendingWrite(to: board)?.value
+        precondition(board.changeCount == generation)
         let received = board.data(forType: .png)!
         precondition(NSBitmapImageRep(data: received)?.pixelsWide == 640)
-        try CopiedPNG.write(image, to: board)
+        Clipboard.copy(PNGExport { image }, to: board) { outcome in
+            guard case .superseded = outcome else { preconditionFailure() }
+        }
         board.clearContents()
         board.setString("New item", forType: .string)
-        try await Task.sleep(for: .milliseconds(140))
+        await Clipboard.pendingWrite(to: board)?.value
         precondition(board.string(forType: .string) == "New item" && board.data(forType: .png) == nil)
+        Clipboard.copy(PNGExport { image }, to: board) { _ in preconditionFailure() }
+        let earlier = Clipboard.pendingWrite(to: board)!
+        Clipboard.copy(PNGExport { crop }, to: board) { _ in }
+        precondition(board.data(forType: .png) == PNG.encode(crop))
+        await Clipboard.pendingWrite(to: board)?.value
+        await earlier.value
+        precondition(board.data(forType: .png) == PNG.encode(crop))
         print(
             "Passed PNG handoff in both directions, fractional scaling, original retention, editing and private pasteboard"
         )

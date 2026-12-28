@@ -1,8 +1,6 @@
 import AppKit
 
 extension Smoke {
-    // Use a disposable preference domain and a fake hotkey registry. Never take
-    // the user's shortcut, change their capture permission or talk to the live app.
     @MainActor static func exerciseConfiguration() throws {
         typealias Object = AgentCLI.Object
         let suite = "io.github.magicismight.Kiri.test.\(UUID().uuidString)"
@@ -88,7 +86,6 @@ extension Smoke {
             try reject(invalid, "invalid_arguments")
         }
         try reject("undo shortcut --rev 0", "nothing_to_undo")
-        // Revocation blocks live captures, but leaves ordinary preferences editable.
         screenAccess = false
         let first = try run("set shortcut cmd+option+shift+7 --rev 0")
         try checkAccess("system_permission", key: "screenCapture")
@@ -105,7 +102,6 @@ extension Smoke {
         for action in ["set agentEnabled true", "reset agentEnabled", "undo agentEnabled"] {
             try reject("\(action) --rev 1", "approval_required")
         }
-        // A conflict on undo preserves both the custom shortcut and its undo record.
         config = makeConfiguration()
         occupied = .standard
         try reject("undo shortcut --rev 1", "shortcut_unavailable")
@@ -116,8 +112,7 @@ extension Smoke {
         precondition(!config.agentEnabled)
         try reject("undo shortcut --rev 2", "nothing_to_undo")
 
-        // A person can restore access from the panel, including the inherited choice.
-        let panel = ShortcutPanel(configuration: config)
+        let panel = SettingsPanel(configuration: config)
         func options(_ key: Setting) -> NSMenu {
             let button =
                 panel.contentView!.subviews.first {
@@ -126,11 +121,12 @@ extension Smoke {
             return button.menu!
         }
         let menu = options(.agentEnabled)
-        precondition(menu.item(at: 1)!.title.contains("On"))
+        let undo = menu.items.firstIndex { $0.accessibilityIdentifier() == "kiri.agentEnabled.undo" }!
+        precondition(menu.items[undo].isEnabled && config.state(.agentEnabled).previous == nil)
         let note = panel.contentView!.subviews.first { $0.accessibilityIdentifier() == "kiri.permission.note" }!
         precondition(note.isHidden)
         screenAccess = false
-        menu.performActionForItem(at: 1)
+        menu.performActionForItem(at: undo)
         precondition(config.agentEnabled && defaults.object(forKey: "agentCaptureDisabled") == nil)
         try checkAccess("system_permission", key: "screenCapture")
         precondition(!note.isHidden)
@@ -142,19 +138,21 @@ extension Smoke {
         try run("set shortcut ctrl+cmd+b --rev 2")
         try run("set shortcut ctrl+cmd+c --rev 3")
         try run("undo shortcut --rev 4")
-        precondition(registered?.name == "⌃⌘B")
+        let savedKey = Shortcut.parse("ctrl+cmd+b")!
+        precondition(registered == savedKey)
         panel.refresh(.shortcut)
-        precondition(panel.record.title == "⌃⌘B")
+        precondition(config.state(.shortcut).value == .shortcut(savedKey) && panel.retry.isHidden)
         occupied = .standard
-        options(.shortcut).performActionForItem(at: 2)
-        precondition(!panel.retry.isHidden && registered?.name == "⌃⌘B")
+        let shortcutMenu = options(.shortcut)
+        let reset = shortcutMenu.items.firstIndex { $0.accessibilityIdentifier() == "kiri.shortcut.reset" }!
+        shortcutMenu.performActionForItem(at: reset)
+        precondition(!panel.retry.isHidden && registered == savedKey)
         occupied = nil
         panel.tryAgain()
-        precondition(panel.record.title == "⌃⌘A" && config.state(.shortcut).saved == nil)
+        precondition(registered == .standard && config.state(.shortcut).saved == nil && panel.retry.isHidden)
         try run("undo shortcut --rev 6")
-        precondition(registered?.name == "⌃⌘B")
+        precondition(registered == savedKey)
 
-        // An explicit default and a reset have equal values but distinct origins.
         try run("set shortcut ctrl+cmd+a --rev 7")
         try run("reset shortcut --rev 8")
         precondition(config.state(.shortcut).saved == nil)

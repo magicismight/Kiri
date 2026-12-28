@@ -21,7 +21,7 @@ select_kiri_toolchain() {
 kiri_build_inputs() {
     local LC_ALL=C
     /usr/bin/shasum -a 256 build.sh Resources/{Info.plist,Icon.jpg,Icon.swift,local-signing.sh} \
-        Sources/*.swift .agents/skills/{install-kiri,kiri-screenshot}/SKILL.md
+        Resources/*.lproj/*.strings Sources/*.swift .agents/skills/{install-kiri,kiri-screenshot}/SKILL.md
 }
 
 # Installation can succeed while capture is waiting for a person. Keep the

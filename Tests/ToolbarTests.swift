@@ -2,14 +2,26 @@ import AppKit
 
 extension Smoke {
     @MainActor static func exerciseToolbar(_ screen: Display) {
+        let bar = Toolbar()
         let editor = Session([screen])
+        bar.attach(to: editor)
         let panel = Overlay(display: screen, session: editor)
         editor.panels = [panel]
         defer { editor.finish() }
+        let canvas = panel.canvas
+        precondition(canvas.wantsUpdateLayer && !canvas.isOpaque)
+        let background = panel.contentView?.layer?.sublayers?.first?.contents as AnyObject?
+        precondition(background === screen.image)
         let r = screen.rect
         let selection = CGRect(x: r.minX, y: r.minY + 30, width: 210, height: 130)
-        editor.select(selection)
-        let bar = editor.bar
+        editor.hover = selection
+        canvas.updateLayer()
+        editor.down(at: selection.origin)
+        let corner = CGPoint(x: selection.maxX, y: selection.maxY)
+        editor.drag(to: corner)
+        editor.up(at: corner)
+        canvas.updateLayer()
+        precondition(canvas.wantsUpdateLayer && editor.bar === bar && editor.art?.rect == selection)
         panel.contentView?.layoutSubtreeIfNeeded()
         let initial = bar.frame
         precondition(initial.minY > selection.maxY - r.minY && initial.minX > 0)
@@ -65,9 +77,11 @@ extension Smoke {
         editor.drag(to: b)
         precondition(bar.isHidden)
         editor.up(at: b)
+        precondition(!canvas.wantsUpdateLayer)
         precondition(editor.tool == .select && !bar.isHidden && bar.frame == initial)
         precondition(undo.isEnabled && !redo.isEnabled && clear.isEnabled)
         precondition(undo.sendAction(undo.action, to: undo.target))
+        precondition(canvas.wantsUpdateLayer)
         precondition(!undo.isEnabled && redo.isEnabled && !clear.isEnabled)
         precondition(redo.sendAction(redo.action, to: redo.target))
         precondition(clear.sendAction(clear.action, to: clear.target))
@@ -77,6 +91,9 @@ extension Smoke {
         precondition(bar.frame.maxY < low.minY - r.minY && bar.frame.maxX < r.width)
         editor.select(r)
         precondition(panel.canvas.bounds.contains(bar.frame))
+        editor.art = nil
+        editor.refresh()
+        precondition(bar.isHidden && canvas.wantsUpdateLayer)
         print("Passed toolbar hit targets, actions, selection, drag stability and edge placement")
     }
 }

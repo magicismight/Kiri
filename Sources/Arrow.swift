@@ -80,8 +80,7 @@ extension CGPoint {
     }
 }
 
-// Keep a single shaft geometry for rendering, pointer hits, controls and labels.
-// Arrowheads aren't part of the distance along a line.
+// Arrowheads do not count toward the distance used to place labels.
 struct LineRoute {
     enum Axis { case x, y, both }
     let shaft = NSBezierPath()
@@ -228,7 +227,6 @@ struct LineRoute {
 }
 
 extension Mark {
-    // Resolve once per edit. Hover, selection and export share the same placement.
     mutating func layoutLabel(in canvas: CGRect) {
         guard !text.isEmpty else {
             labelRect = .null
@@ -261,7 +259,6 @@ extension Mark {
         guard !text.isEmpty else { return h }
         let label = labelRect.insetBy(dx: -10, dy: -10)
         if !label.contains(h) { return h }
-        // Prefer keeping the handle on the movable part of the elbow.
         let a = points[0]
         let b = points[1]
         switch route.axis {
@@ -296,7 +293,7 @@ extension Mark {
         }
     }
 
-    @MainActor func drawLineLabel() {
+    func drawLineLabel() {
         let r = labelRect
         var foreground = color
         if let background = labelBackground {

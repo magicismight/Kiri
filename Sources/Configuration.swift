@@ -53,13 +53,6 @@ enum SettingValue: Codable, Equatable {
         case .agentEnabled(let enabled): enabled
         }
     }
-
-    var label: String {
-        switch self {
-        case .shortcut(let key): key.name
-        case .agentEnabled(let enabled): enabled ? "On" : "Off"
-        }
-    }
 }
 
 enum SettingEdit: Codable {
@@ -134,8 +127,7 @@ struct CaptureAccess {
     }
 }
 
-// A missing saved value follows the default. Undo must preserve that distinction
-// even if the previous explicit value happened to equal the default.
+// Undo must distinguish an explicit default from an inherited one.
 struct SettingState: Codable {
     let key: Setting
     let revision: Int
@@ -164,8 +156,6 @@ struct SettingState: Codable {
     }
 }
 
-// Only the running app commits edits. Both the panel and XPC use this main-actor
-// transaction, including registration, conflict checks and per-setting history.
 @MainActor final class Configuration {
     typealias Object = AgentCLI.Object
     private let defaults: UserDefaults
@@ -194,7 +184,6 @@ struct SettingState: Codable {
     }
 
     func state(_ key: Setting) -> SettingState {
-        // Keep the original preferences authoritative, including an existing opt-out.
         let saved: SettingValue?
         switch key {
         case .shortcut: saved = Self.savedShortcut(in: defaults).map(SettingValue.shortcut)
@@ -261,14 +250,18 @@ struct SettingState: Codable {
         guard revision == before.revision else {
             throw AgentError("stale_revision", "Review kiri config get \(key.rawValue) before retrying.")
         }
-        let after = try before.applying(edit)
+        let validated: SettingEdit
+        if !fromPanel, case .set(.shortcut(let shortcut)) = edit {
+            guard let key = shortcut.ansiShortcut else { throw AgentError("invalid_arguments", "Invalid shortcut.") }
+            validated = .set(.shortcut(key))
+        } else {
+            validated = edit
+        }
+        let after = try before.applying(validated)
         let changed = after.saved != before.saved
         let history = try JSONEncoder().encode(after)
         switch (key, after.value) {
         case (.shortcut, .shortcut(let shortcut)):
-            if !fromPanel, case .set = edit, Shortcut.parse(shortcut.name) != shortcut {
-                throw AgentError("invalid_arguments", "Invalid shortcut.")
-            }
             let data = try JSONEncoder().encode(shortcut)
             guard register(shortcut) else {
                 throw AgentError(

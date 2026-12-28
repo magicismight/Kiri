@@ -13,7 +13,8 @@ import ScreenCaptureKit
         register: { [unowned self] in self.register($0) },
         activeShortcut: { [unowned self] in self.hotkey == nil ? nil : self.shortcut },
         screenAccess: { CGPreflightScreenCaptureAccess() })
-    var preferences: ShortcutPanel?
+    var preferences: SettingsPanel?
+    private var panelExclusion: Task<Display.PanelExclusion, Error>?
     var hotkey: EventHotKeyRef?
     var session: Session?
     var permission: PermissionPanel?
@@ -28,6 +29,7 @@ import ScreenCaptureKit
             CFRunLoopRun()
             return
         }
+        L10n.load()
         let app = NSApplication.shared
         app.delegate = shared
         app.setActivationPolicy(.accessory)
@@ -56,11 +58,20 @@ import ScreenCaptureKit
         NotificationCenter.default.addObserver(
             self, selector: #selector(screenChanged), name: NSApplication.didChangeScreenParametersNotification,
             object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(localeChanged), name: NSLocale.currentLocaleDidChangeNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(screenChanged), name: NSWorkspace.screensDidSleepNotification, object: nil)
     }
 
+    @objc private func localeChanged() {
+        guard session == nil, !busy, L10n.load() else { return }
+        preferences?.localize()
+        if permission?.isVisible != true { permission = nil }
+    }
+
     @objc func screenChanged(_ notification: Notification) {
+        panelExclusion = nil
         // Only the full-screen picker depends on live screen coordinates.
         if notification.name == NSApplication.didChangeScreenParametersNotification,
             session?.editor != nil
@@ -86,8 +97,11 @@ import ScreenCaptureKit
     @objc func showPreferences() {
         session?.finish()
         permission?.orderOut(nil)
-        if preferences == nil { preferences = ShortcutPanel() }
+        permission = nil
+        localeChanged()
+        if preferences == nil { preferences = SettingsPanel() }
         preferences?.present()
+        panelExclusion = Task { try await Display.PanelExclusion() }
     }
 
     @objc func openImage() {
@@ -106,10 +120,28 @@ import ScreenCaptureKit
             editor.show(on: screen)
         } catch {
             let alert = NSAlert()
-            alert.messageText = "Couldn’t open this image."
-            alert.informativeText = "Choose a PNG of up to 128 megapixels."
+            alert.messageText = L("Couldn’t open the image")
+            alert.informativeText = L("Choose a PNG up to 128 megapixels")
             alert.runModal()
         }
+    }
+
+    func quit() {
+        guard !busy else { return }
+        session?.finish()
+        NSApp.terminate(nil)
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard session == nil, !busy, sender.modalWindow == nil else { return .terminateCancel }
+        if let write = Clipboard.pendingWrite(to: .general) {
+            Task {
+                await write.value
+                sender.reply(toApplicationShouldTerminate: session == nil && !busy)
+            }
+            return .terminateLater
+        }
+        return .terminateNow
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -123,6 +155,7 @@ import ScreenCaptureKit
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
+        localeChanged()
         permission?.dismissIfGranted()
         if preferences?.isVisible == true { preferences?.refresh(.agentEnabled) }
         preferences?.retryIfNeeded()
@@ -138,30 +171,41 @@ import ScreenCaptureKit
 
     func start(trial: Bool = false) {
         guard !busy, NSApp.modalWindow == nil else { return }
+        let timing = CaptureTiming()
         if let session {
             session.finish()
             return
         }
         let fromPanel = preferences?.isVisible == true || permission?.isVisible == true
+        timing.mark(fromPanel ? "panel" : "shortcut")
         preferences?.orderOut(nil)
-        // A running process can still report its pre-grant state. A user-initiated
-        // trial must exercise the real capture API instead of looping on preflight.
+        // Preflight can stay stale after the user grants access.
         if !trial && !captured && permission?.isVisible != true && !CGPreflightScreenCaptureAccess() {
             requestAccess()
             return
         }
         permission?.orderOut(nil)
+        let exclusion = fromPanel ? panelExclusion ?? Task { try await Display.PanelExclusion() } : nil
+        panelExclusion = nil
         busy = true
         Task {
             defer { busy = false }
             do {
-                async let targets = WindowTarget.visible()
-                let screens = try await Display.capture(excludingSelf: fromPanel)
+                async let images = Display.capture(excluding: exclusion?.value, timing: timing)
+                async let windows = WindowTarget.visible()
+                let targets = await windows
+                timing.mark("window list ready")
+                // Lazy control creation stalls the first mouse-up.
+                let palette = Toolbar()
+                let screens = try await images
                 guard !screens.isEmpty else { return }
                 captured = true
-                let editor = await Session(screens, targets: targets)
+                let editor = Session(screens, targets: targets)
+                palette.attach(to: editor)
+                timing.mark("session ready")
                 session = editor
-                editor.show()
+                editor.show(timing: timing)
+                timing.mark("windows ordered")
             } catch {
                 let failure = error as NSError
                 if failure.domain == SCStreamErrorDomain && failure.code == SCStreamError.userDeclined.rawValue

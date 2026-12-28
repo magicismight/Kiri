@@ -1,12 +1,23 @@
 import AppKit
+import OSLog
 import ScreenCaptureKit
+
+struct CaptureTiming: Sendable {
+    private static let log = Logger(subsystem: "io.github.magicismight.Kiri", category: "Capture")
+    private let start = CACurrentMediaTime()
+
+    func mark(_ stage: String) {
+        let elapsed = (CACurrentMediaTime() - start) * 1000
+        Self.log.info("\(stage, privacy: .public) \(elapsed, format: .fixed(precision: 1), privacy: .public) ms")
+    }
+}
 
 struct Display: Sendable {
     let rect: CGRect
     let scale: CGFloat
     let image: CGImage
 
-    static func snapshot(_ rect: CGRect, scale: CGFloat, excludeSelfOn displayID: CGDirectDisplayID?) async throws
+    @MainActor static func snapshot(_ rect: CGRect, scale: CGFloat, filter: SCContentFilter? = nil) async throws
         -> Display
     {
         let config = SCScreenshotConfiguration()
@@ -15,15 +26,7 @@ struct Display: Sendable {
         config.width = Int(rect.width * scale)
         config.height = Int(rect.height * scale)
         let shot: SCScreenshotOutput
-        if let displayID {
-            // orderOut can leave the panel in the last composited frame. Filter Kiri
-            // out at the source without enumerating apps on the normal hotkey path.
-            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-            guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
-                throw CocoaError(.fileNoSuchFile)
-            }
-            let ownApps = content.applications.filter { $0.processID == getpid() }
-            let filter = SCContentFilter(display: display, excludingApplications: ownApps, exceptingWindows: [])
+        if let filter {
             shot = try await SCScreenshotManager.captureScreenshot(contentFilter: filter, configuration: config)
         } else {
             shot = try await SCScreenshotManager.captureScreenshot(rect: rect, configuration: config)
@@ -32,23 +35,52 @@ struct Display: Sendable {
         return Display(rect: rect, scale: scale, image: image)
     }
 
-    @MainActor static func capture(excludingSelf: Bool = false) async throws -> [Display] {
+    // The compositor can still show the panel for one frame after orderOut.
+    @MainActor final class PanelExclusion {
+        private let displays: [SCDisplay]
+        private let apps: [SCRunningApplication]
+
+        init() async throws {
+            let content = try await SCShareableContent.currentProcess
+            displays = content.displays
+            apps = content.applications.filter { $0.processID == getpid() }
+        }
+
+        func capture(_ rect: CGRect, scale: CGFloat, on id: CGDirectDisplayID?) async throws -> Display {
+            guard let display = displays.first(where: { $0.displayID == id }) else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+            let filter = SCContentFilter(display: display, excludingApplications: apps, exceptingWindows: [])
+            return try await Display.snapshot(rect, scale: scale, filter: filter)
+        }
+    }
+
+    @MainActor static func capture(excluding exclusion: PanelExclusion? = nil, timing: CaptureTiming = CaptureTiming())
+        async throws -> [Display]
+    {
         let connected = NSScreen.screens
         guard let height = connected.first?.frame.height else { return [] }
+        timing.mark("capture ready")
         return try await withThrowingTaskGroup(of: Display.self) { group in
             for screen in connected {
                 let rect = screen.frame.flip(height)
                 let scale = screen.backingScaleFactor
-                let id = excludingSelf ? screen.cgDirectDisplayID : nil
-                group.addTask { try await snapshot(rect, scale: scale, excludeSelfOn: id) }
+                let id = screen.cgDirectDisplayID
+                group.addTask {
+                    if let exclusion { return try await exclusion.capture(rect, scale: scale, on: id) }
+                    return try await snapshot(rect, scale: scale)
+                }
             }
             var result: [Display] = []
-            for try await screen in group { result.append(screen) }
+            for try await screen in group {
+                result.append(screen)
+                timing.mark("display ready")
+            }
             return result
         }
     }
 
-    @MainActor func draw(operation: NSCompositingOperation = .copy) {
+    func draw(operation: NSCompositingOperation = .copy) {
         NSImage(cgImage: image, size: rect.size).draw(
             in: rect, from: .zero, operation: operation,
             fraction: 1, respectFlipped: true, hints: nil)

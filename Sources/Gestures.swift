@@ -67,10 +67,10 @@ extension Session {
             commitText()
             return
         }
-        if clicks == 2, tool == .select, let current = art, current.rect.contains(p) {
+        if tool == .select, let current = art, current.rect.contains(p) {
             // Only the stroke of a rectangle blocks the double-click shortcut.
             let mark = current.marks.last { $0.contains(p) }
-            if var hit = mark, hit.tool == .arrow || hit.tool == .text {
+            if clicks == 2, var hit = mark, hit.tool == .arrow || hit.tool == .text {
                 art?.selection = hit.id
                 if hit.tool == .arrow && hit.text.isEmpty {
                     hit.labelFraction = LineRoute(hit).fraction(near: p)
@@ -79,8 +79,11 @@ extension Session {
                 return
             }
             if mark == nil, control(at: p) == nil, hitHandle(p) == nil {
-                previewSelection()
-                return
+                if clicks == 2 {
+                    previewSelection()
+                    return
+                }
+                if clicks == 1 { preparePreview(current) }
             }
         }
         let action: Gesture.Action
@@ -228,7 +231,6 @@ extension Session {
         }
     }
 
-    // Include dependent connectors and snapping handles at both ends of each movement.
     private func dragBounds(_ action: Gesture.Action) -> CGRect? {
         guard let art else { return nil }
         switch action {

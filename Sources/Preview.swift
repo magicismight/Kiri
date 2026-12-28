@@ -1,11 +1,9 @@
 import AppKit
 
-// Cache the exact PNG copied by the user. Changing the selection or the view
-// scale has no effect on the saved pixels.
 struct PreviewCopy {
     let artwork: Artwork
-    let png: CopiedPNG
-    let changeCount: Int
+    let png: PNGExport
+    var outcome: Clipboard.Outcome?
 
     func matches(_ art: Artwork) -> Bool {
         artwork.rect == art.rect && artwork.marks == art.marks
@@ -13,53 +11,57 @@ struct PreviewCopy {
 }
 
 extension Session {
+    func preparePreview(_ art: Artwork) {
+        // The first click buys time for encoding without taking clipboard ownership.
+        guard editor == nil, preparedPreview?.matches(art) != true else { return }
+        preparedPreview = PreviewCopy(artwork: art, png: exportPNG(art))
+    }
+
     func previewSelection() {
         guard !finished, !App.shared.busy, let art else { return }
         if let editor {
             editor.copySelection()
-            return
-        }
-        do {
-            let copy = try copyPreview(art)
+        } else {
+            let copy = copyPreview(art, reuse: preparedPreview)
+            preparedPreview = nil
             editSnapshot(on: currentPanel?.screen ?? NSScreen.main, copy: copy)
-        } catch {
-            restoreEditor(error: error)
         }
     }
 
-    func copyPreview(_ art: Artwork, reuse: PreviewCopy? = nil) throws -> PreviewCopy {
-        let png: CopiedPNG
-        if let reuse, reuse.matches(art) {
-            png = reuse.png
-        } else {
-            guard let image = art.render(screens, window: single) else { throw CocoaError(.fileWriteUnknown) }
-            png = CopiedPNG(image)
+    func previewPNG(_ art: Artwork, reuse: PreviewCopy?) -> PNGExport {
+        if let reuse, reuse.matches(art) { return reuse.png }
+        return exportPNG(art)
+    }
+
+    func copyPreview(_ art: Artwork, reuse: PreviewCopy? = nil) -> PreviewCopy {
+        let png = previewPNG(art, reuse: reuse)
+        Clipboard.copy(png, to: clipboard) { [weak self] outcome in
+            if let editor = self?.editor, editor.copied?.png === png {
+                editor.copied?.outcome = outcome
+                editor.updateCopyButton()
+            }
+            if case .failed = outcome { NSApp.presentError(CocoaError(.fileWriteUnknown)) }
         }
-        try png.publish(to: clipboard)
-        return PreviewCopy(artwork: art, png: png, changeCount: clipboard.changeCount)
+        return PreviewCopy(artwork: art, png: png)
     }
 }
 
 extension SnapshotEditor {
-    @objc func copySelection() {
-        guard let session = canvas.session, session.gesture == nil, attachedSheet == nil, !writing else {
-            return
-        }
+    func prepareExport() -> Session? {
+        guard let session = canvas.session, session.editor === self, !session.finished,
+            session.gesture == nil, attachedSheet == nil, !writing else { return nil }
         session.commitText()
-        guard let art = session.art else { return }
-        do {
-            copied = try session.copyPreview(art, reuse: copied)
-            updateCopyButton()
-        } catch {
-            NSAlert(error: error).beginSheetModal(for: self, completionHandler: nil)
-        }
+        return session
+    }
+
+    @objc func copySelection() {
+        guard let session = prepareExport(), let art = session.art else { return }
+        copied = session.copyPreview(art, reuse: copied)
+        updateCopyButton()
     }
 
     @objc func saveAs() {
-        guard let session = canvas.session, session.gesture == nil, attachedSheet == nil, !writing else {
-            return
-        }
-        session.commitText()
+        guard let session = prepareExport() else { return }
         let dialog = session.savePanel()
         dialog.beginSheetModal(for: self) { [weak self] result in
             guard result == .OK, let self, let url = dialog.url else { return }
@@ -78,13 +80,7 @@ extension SnapshotEditor {
             App.shared.busy = false
         }
         do {
-            if let copied, copied.matches(art) {
-                try await copied.png.save(to: url)
-            } else if let image = art.render(session.screens, window: session.single) {
-                try await PNG.write(image, to: url)
-            } else {
-                throw CocoaError(.fileWriteUnknown)
-            }
+            try await session.previewPNG(art, reuse: copied).save(to: url)
             session.finish()
         } catch {
             if !session.finished { NSAlert(error: error).beginSheetModal(for: self, completionHandler: nil) }

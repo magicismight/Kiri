@@ -6,9 +6,13 @@ Kiri is a macOS screenshot app for people and their agents. Capture once, then t
 
 ![Kiri editor](docs/editor.png)
 
-Capture a menu with **⌃⌘A**. Double-click to copy the selection and open the preview. Drag an edge to crop or click a mark to edit it.
+Capture a menu with **⌃⌘A**. Double-click to copy the selection and open the preview. You can paste the PNG right away. Drag an edge to crop or click a mark to edit it.
 
-Click **Take Screenshot** or close the window and use your shortcut anytime. Kiri keeps running in the background. To mark up a saved PNG, reopen Kiri and press **⌘O**. Existing marks in a PNG are part of the image.
+Switch between **Selection** and **Full image** to zoom without changing the crop.
+
+To export the selection with your latest edits, hold **Drag** next to **Copy** and drop the PNG into Finder or another app. The preview stays open and the clipboard stays unchanged.
+
+Click **Take screenshot** or close the window and use your shortcut anytime. Kiri keeps running in the background. To mark up a saved PNG, reopen Kiri and press **⌘O**. Existing marks in a PNG are part of the image.
 
 ## Keep marks editable in the CLI
 
@@ -30,7 +34,9 @@ Keep the directory private if the original contains sensitive information. Share
 
 ## Configure Kiri
 
-Open Kiri to record a shortcut or change **Allow Agent Screenshots**. Use the **•••** menu beside either setting to undo its last change or reset it to the default. Both settings apply immediately to your macOS account on this Mac.
+Kiri follows your Mac’s preferred languages. Choose a language under **Language** in the main window to switch immediately. Choose **Follow system** to use your Mac’s preferences again.
+
+Open Kiri to record a shortcut or change **Allow agent screenshots**. Use the **•••** menu beside either setting to undo its last change or reset it to the default. Both settings apply immediately to your macOS account on this Mac.
 
 | Setting | Default | Choices |
 | --- | --- | --- |
