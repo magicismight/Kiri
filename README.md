@@ -2,7 +2,16 @@
 
 Kiri is a macOS screenshot app for people and their agents. Capture once, then take turns marking up the same image, even after the screen changes.
 
-[Website](https://magicismight.github.io/Kiri/) · [Install with an agent](.agents/skills/install-kiri/SKILL.md) · [Capture and annotate](.agents/skills/kiri-screenshot/SKILL.md)
+[Download for Mac](https://github.com/magicismight/Kiri/releases/latest) · [Website](https://magicismight.github.io/Kiri/) · [Capture and annotate](.agents/skills/kiri-screenshot/SKILL.md)
+
+## Install
+
+Kiri requires a Mac with Apple silicon and macOS 26 or later.
+
+- **Mac app** — Open the DMG and drag Kiri to Applications. This build isn’t notarized. If macOS blocks the first launch, see [Apple’s guidance](https://support.apple.com/en-us/102445).
+- **Mac app with agent support** — [Install with an agent](.agents/skills/install-kiri/SKILL.md) or run `./install.sh` from a source checkout. This also sets up the `kiri` command, background capture service and skills for Codex and Claude Code.
+
+## Capture and annotate
 
 ![Kiri editor](docs/editor.png)
 
