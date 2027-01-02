@@ -258,7 +258,7 @@ import AppKit
                 maskRenderer = masks
                 for var mark in art.marks {
                     if mark.id == session.typing?.id {
-                        if mark.tool != .arrow { continue }
+                        if !mark.tool.isLine { continue }
                         mark.text = ""
                     }
                     let highlighted = art.selection == .all || art.selection == .mark(mark.id)
@@ -273,7 +273,7 @@ import AppKit
                             drawSelection(selected)
                         }
                     }
-                    if session.draft?.tool == .arrow || session.changingEndpoint {
+                    if session.draft?.tool.isLine == true || session.changingEndpoint {
                         let arrow = session.draft ?? art.selected
                         for mark in art.marks where mark.acceptsConnections {
                             if mark.outerBounds.insetBy(dx: -16, dy: -16).contains(session.pointer)
@@ -337,7 +337,7 @@ import AppKit
 
     private func drawSelection(_ mark: Mark, grouped: Bool = false) {
         let unit = session?.editor?.canvasUnit ?? 1
-        if mark.tool == .arrow {
+        if mark.tool.isLine {
             guard !grouped else { return }
             if let p = mark.bendControl {
                 let size = 6 * unit

@@ -52,7 +52,7 @@ extension Session {
                     switch format {
                     case .color: break
                     case .width where mark.tool.hasStroke: break
-                    case .fontSize where mark.tool == .text || mark.tool == .arrow: break
+                    case .fontSize where mark.tool.supportsText: break
                     default: continue
                     }
                 }
@@ -75,7 +75,9 @@ extension Session {
                 borderWidth = value
                 if border == nil { border = color }
             case .arrow(let style): arrowStyle = style
-            case .arrowheads(let ends): arrowheads = ends
+            case .arrowheads(let ends):
+                arrowheads = ends
+                if tool.isLine { tool = ends.tool }
             case .pattern(let value): pattern = value
             case .labelBackground: return
             }

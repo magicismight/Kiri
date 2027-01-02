@@ -64,7 +64,7 @@ extension Session {
         if mark.hasCorners {
             let handles = mark.outerBounds.insetBy(dx: -4, dy: -4).handles
             for i in [0, 2, 6, 8] where handles[i].distance(to: p) <= radius { return .corner(i) }
-        } else if mark.tool == .arrow {
+        } else if mark.tool.isLine {
             for i in mark.points.indices where mark.points[i].distance(to: p) <= radius { return .endpoint(i) }
             if mark.hitsBend(p, radius: radius) { return .bend }
         }
@@ -78,12 +78,13 @@ extension Session {
             commitText()
             return
         }
-        if tool == .select, let current = art, current.rect.contains(p) {
+        if !drawsOnClick, let current = art, current.rect.contains(p) {
             // Only the stroke of a rectangle blocks the double-click shortcut.
             let mark = current.marks.last { $0.contains(p) }
-            if clicks == 2, var hit = mark, hit.tool == .arrow || hit.tool == .text {
+            if clicks == 2, var hit = mark, hit.tool.supportsText {
+                tool = .select
                 art?.selection = .mark(hit.id)
-                if hit.tool == .arrow && hit.text.isEmpty {
+                if hit.tool.isLine && hit.text.isEmpty {
                     hit.labelFraction = LineRoute(hit).fraction(near: p)
                 }
                 startText(hit)
@@ -103,9 +104,10 @@ extension Session {
             case .port(let side):
                 let start = side.point(on: mark.outerBounds)
                 draft = Mark(
-                    tool: .arrow, color: mark.color, width: width, fontSize: fontSize,
+                    tool: arrowheads.tool, color: mark.color, width: width, fontSize: fontSize,
                     points: [start, start], arrowStyle: arrowStyle, start: Connection(id: mark.id, side: side),
-                    arrowheads: arrowheads, pattern: pattern)
+                    pattern: pattern)
+                draft?.arrowheads = arrowheads
                 action = .draw
             case .bend: action = .bend
             case .corner(let i): action = .corner(i)
@@ -143,7 +145,7 @@ extension Session {
                     startText(mark)
                     return
                 }
-                if tool == .arrow {
+                if tool.isLine {
                     mark.arrowStyle = arrowStyle
                     mark.arrowheads = arrowheads
                     mark.pattern = pattern
@@ -244,7 +246,7 @@ extension Session {
                     self.gesture?.straightStart = nil
                 }
                 if draft?.points.last != end { draft?.points.append(end) }
-            } else if var arrow = draft, arrow.tool == .arrow {
+            } else if var arrow = draft, arrow.tool.isLine {
                 setEnd(1, on: &arrow, at: constrained, in: previous, shift: shift)
                 draft = arrow
             } else {
@@ -330,7 +332,7 @@ extension Session {
         let before = gesture.original
         if let draft {
             self.draft = nil
-            if draft.tool == .arrow
+            if draft.tool.isLine
                 && (gesture.origin.distance(to: p) < 3 || draft.points[0].distance(to: draft.points[1]) < 5)
                 || draft.tool == .box && (draft.bounds.width < 2 || draft.bounds.height < 2)
                 || draft.tool.isMask && draft.bounds.isEmpty
@@ -338,12 +340,7 @@ extension Session {
                 refresh()
                 return
             }
-            if draft.isMosaicBrush, var next = before {
-                next.marks.append(draft)
-                change(next)
-            } else {
-                put(draft)
-            }
+            put(draft)
             return
         }
         if case .frame = gesture.action, gesture.origin.distance(to: p) < 3 {

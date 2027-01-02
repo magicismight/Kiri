@@ -1,10 +1,13 @@
 import AppKit
 
 enum Tool: CaseIterable {
-    case select, box, arrow, pen, text, redact, mosaic
+    case select, box, arrow, line, pen, text, redact, mosaic
 
     var isMask: Bool { self == .redact || self == .mosaic }
-    var hasStroke: Bool { self == .box || self == .arrow || self == .pen }
+    var isLine: Bool { self == .arrow || self == .line }
+    var defaultArrowheads: Arrowheads { self == .arrow ? .end : .none }
+    var supportsText: Bool { self == .text || isLine }
+    var hasStroke: Bool { self == .box || isLine || self == .pen }
 }
 
 struct Mark: Equatable {
@@ -21,7 +24,11 @@ struct Mark: Equatable {
     var arrowStyle: ArrowStyle = .straight
     var start: Connection?
     var end: Connection?
-    var arrowheads: Arrowheads = .end
+    private(set) var customArrowheads: Arrowheads?
+    var arrowheads: Arrowheads {
+        get { customArrowheads ?? tool.defaultArrowheads }
+        set { customArrowheads = newValue == tool.defaultArrowheads ? nil : newValue }
+    }
     var pattern: LinePattern = .solid
     var bend: CGSize = .zero
     var labelFraction: CGFloat = 0.5
@@ -46,7 +53,7 @@ struct Mark: Equatable {
         case .box, .redact, .mosaic: return CGRect(from: a, to: b)
         case .pen where points.count == 1: return CGRect(origin: a, size: .zero)
         case .pen: return path.bounds
-        case .arrow: return path.bounds.union(labelRect)
+        case .arrow, .line: return path.bounds.union(labelRect)
         case .select: return .null
         }
     }
@@ -57,7 +64,7 @@ struct Mark: Equatable {
         switch tool {
         case .box, .redact, .mosaic: return NSBezierPath(rect: CGRect(from: a, to: b))
         case .text: return NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5)
-        case .arrow: return LineRoute(self).path(width: width, arrowheads: arrowheads)
+        case .arrow, .line: return LineRoute(self).path(width: width, arrowheads: arrowheads)
         case .pen, .select:
             let stroke = NSBezierPath()
             stroke.move(to: a)
@@ -75,7 +82,7 @@ struct Mark: Equatable {
 
     // The whole path remains selectable, including the spaces between dashes.
     var strokePath: NSBezierPath {
-        guard tool == .arrow, pattern != .solid else { return path }
+        guard tool.isLine, pattern != .solid else { return path }
         return LineRoute(self).path(width: width, arrowheads: arrowheads, pattern: pattern)
     }
 
@@ -88,7 +95,7 @@ struct Mark: Equatable {
     func contains(_ point: CGPoint) -> Bool {
         if isMosaicBrush { return bounds.contains(point) && brushPath.contains(point) }
         if tool.isMask { return bounds.contains(point) }
-        if tool == .arrow && labelRect.contains(point) { return true }
+        if tool.isLine && labelRect.contains(point) { return true }
         if tool == .text { return outerBounds.insetBy(dx: -2, dy: -2).contains(point) }
         guard let a = points.first else { return false }
         if a.distance(to: point) <= width / 2 + 4 { return true }
@@ -116,7 +123,7 @@ struct Mark: Equatable {
         let stroke = strokePath
         stroke.lineJoinStyle = .round
         stroke.lineCapStyle = .round
-        let hasLabel = tool == .arrow && !text.isEmpty
+        let hasLabel = tool.isLine && !text.isEmpty
         let clip = hasLabel && labelBackground == nil ? NSGraphicsContext.current?.cgContext : nil
         if let clip {
             clip.saveGState()
@@ -124,7 +131,7 @@ struct Mark: Equatable {
             clip.addRect(labelRect)
             clip.clip(using: .evenOdd)
         }
-        if highlighted && (tool == .arrow || tool == .pen) {
+        if highlighted && (tool.isLine || tool == .pen) {
             NSColor.controlAccentColor.withAlphaComponent(0.32).setStroke()
             stroke.lineWidth = width + 7
             stroke.stroke()
@@ -209,7 +216,7 @@ struct Artwork: Sendable {
 
     mutating func replace(_ updated: Mark) {
         var mark = updated
-        if mark.tool == .arrow { mark.layoutLabel(in: rect) }
+        if mark.tool.isLine { mark.layoutLabel(in: rect) }
         if let i = marks.firstIndex(where: { $0.id == mark.id }) { marks[i] = mark } else { marks.append(mark) }
         selection = .mark(mark.id)
         if mark.acceptsConnections {

@@ -13,7 +13,7 @@ struct PreviewCopy {
 extension Session {
     private var settledSelection: Artwork? {
         guard !finished, editor == nil, sourceURL == nil, !loading, gesture == nil, field == nil,
-            tool == .select, currentPanel?.isVisible == true else { return nil }
+            !drawsOnClick, currentPanel?.isVisible == true else { return nil }
         return art
     }
 

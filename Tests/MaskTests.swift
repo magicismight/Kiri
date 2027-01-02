@@ -23,7 +23,8 @@ extension Smoke {
         session.drag(to: a)
         precondition(session.draft?.tool == .redact && !session.panels[0].canvas.wantsUpdateLayer)
         session.up(at: a)
-        let solid = session.art!.selected!
+        let solid = session.art!.marks.last!
+        precondition(session.tool == .redact && session.art?.selection == nil)
         precondition(solid.bounds == CGRect(from: a, to: b) && !solid.acceptsConnections)
         let image = session.art!.render([left, right], window: nil)!
         let pixels = NSBitmapImageRep(cgImage: image.convertedToSRGB())
@@ -39,6 +40,7 @@ extension Smoke {
             }
         }
         let center = CGPoint(x: -30, y: 182)
+        precondition(press("v", 9) && session.tool == .select)
         session.down(at: center)
         session.up(at: CGPoint(x: -25, y: 186))
         precondition(session.art!.selected!.bounds == solid.bounds.offsetBy(dx: 5, dy: 4))
@@ -57,6 +59,10 @@ extension Smoke {
         precondition(session.mosaicMode == .rectangle)
         session.down(at: crop.handles[8])
         session.up(at: crop.origin)
+        precondition(session.tool == .mosaic && session.mosaicMode == .rectangle && session.art?.selection == nil)
+        precondition(press("v", 9))
+        session.down(at: center)
+        session.up(at: center)
         let mosaic = session.art!.selected!
         precondition(mosaic.tool == .mosaic && mosaic.bounds == crop && mosaic.blockSize == 12)
         let style = session.bar.styleMenu()!.items[0].submenu!

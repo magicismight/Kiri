@@ -35,6 +35,8 @@ import UniformTypeIdentifiers
     var mosaicMode = Mosaic.Mode.brush
     var brushSize = Mosaic.defaultBrushSize
     var isPaintingMosaic: Bool { tool == .mosaic && mosaicMode == .brush }
+    // A double-click must not export a dot or interrupt text entry.
+    var drawsOnClick: Bool { tool == .pen || tool == .text || isPaintingMosaic }
     var border: NSColor?
     var borderWidth: CGFloat = 2
     var arrowStyle: ArrowStyle = .straight
@@ -179,8 +181,7 @@ import UniformTypeIdentifiers
     func change(_ new: Artwork) {
         if let art { past.append(art) }
         future.removeAll()
-        art = new
-        refresh()
+        restore(new)
     }
 
     func undo() {
@@ -198,7 +199,8 @@ import UniformTypeIdentifiers
 
     private func restore(_ value: Artwork) {
         art = value
-        if isPaintingMosaic { art?.selection = nil } else { tool = .select }
+        // Only selection mode owns handles. The next stroke can start at the previous endpoint.
+        if tool != .select { art?.selection = nil }
         refresh()
     }
 
@@ -207,12 +209,13 @@ import UniformTypeIdentifiers
         if let art, !art.marks.isEmpty { change(Artwork(rect: art.rect)) }
     }
 
-    func pick(_ tool: Tool, arrowheads: Arrowheads? = nil, mosaicMode: Mosaic.Mode = .brush) {
+    func pick(_ tool: Tool, mosaicMode: Mosaic.Mode = .brush) {
         commitText()
         art?.selection = nil
         self.tool = tool
         if tool == .mosaic { self.mosaicMode = mosaicMode }
-        if let arrowheads, tool == .arrow { self.arrowheads = arrowheads }
+        if tool.isLine { arrowheads = tool.defaultArrowheads }
+        if tool == .line { arrowStyle = .straight }
         refresh()
     }
 
@@ -271,7 +274,6 @@ import UniformTypeIdentifiers
 
     func put(_ mark: Mark) {
         guard var next = art else { return }
-        tool = .select
         if next.selected == mark {
             refresh()
             return
@@ -294,7 +296,7 @@ import UniformTypeIdentifiers
 
     func startText(_ mark: Mark) {
         guard let first = mark.points.first, let rect = art?.rect else { return }
-        let line = mark.tool == .arrow
+        let line = mark.tool.isLine
         let label = mark.labelRect
         let p: CGPoint
         if !label.isNull {
@@ -364,7 +366,7 @@ import UniformTypeIdentifiers
         typing = nil
         field.removeFromSuperview()
         tool = .select
-        if !cancel, mark.tool == .arrow {
+        if !cancel, mark.tool.isLine {
             if mark.text.isEmpty { mark.labelFraction = 0.5 }
             put(mark)
         } else if !cancel, !mark.text.isEmpty {
@@ -469,8 +471,8 @@ import UniformTypeIdentifiers
             switch key {
             case "v": pick(.select)
             case "r": pick(.box)
-            case "a": pick(.arrow, arrowheads: .end)
-            case "l": pick(.arrow, arrowheads: Arrowheads.none)
+            case "a": pick(.arrow)
+            case "l": pick(.line)
             case "p": pick(.pen)
             case "t": pick(.text)
             case "b" where modifiers.isEmpty: pick(.redact)

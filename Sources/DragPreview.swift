@@ -144,7 +144,7 @@ import AppKit
         shape.path = mark.strokePath.cgPath.copy(using: &transform)
         shape.lineWidth = mark.width
         shape.strokeColor = mark.color.cgColor
-        guard mark.tool == .arrow else { return false }
+        guard mark.tool.isLine else { return false }
         let nearby = art.marks.compactMap { item -> UUID? in
             item.acceptsConnections && item.outerBounds.insetBy(dx: -16, dy: -16).contains(session.pointer)
                 ? item.id : nil

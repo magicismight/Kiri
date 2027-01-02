@@ -1,10 +1,29 @@
 # Shortcuts and tools
 
-Press **⌃⌘A** to start a capture. Click a window or drag over an area. Double-click the selection to copy it and open the preview.
+Press **⌃⌘A** to start a capture. Click a window or drag over an area. Double-click an empty spot inside the selection to copy it and open the preview.
+
+## Draw annotations
+
+| Shortcut | Tool |
+| --- | --- |
+| R | Rectangle |
+| A | Arrow |
+| L | Straight line |
+| P | Pen |
+| T | Text |
+| B | Black out |
+| M | Pixelate |
+| V | Select or move |
+
+Drag again to draw another mark with the same tool, even after undo or redo. Hold **Shift** while drawing a straight line or arrow to snap it to horizontal, vertical or 45°.
+
+Press **V** or **Esc** to switch to selection. While dragging, **Esc** cancels only the current stroke. With the pen or pixelation brush, a click draws a dot, so press **V** before double-clicking to preview.
 
 ## Edit and share
 
-Drag an edge or a corner to change the crop. Switch between **Selection** and **Full image** to see the surrounding area without changing the crop. Drag an annotation to move it. To redirect an arrow, select it and drag either end.
+Drag an edge or a corner to change the crop. Switch between **Selection** and **Full image** to see the surrounding area without changing the crop.
+
+In selection mode, drag an annotation to move it. Select a line or arrow and drag either end to redirect it. Double-click a line or arrow to add a label. Press **Return** to finish editing text or a label and return to selection.
 
 - **Copy** puts the latest PNG on the clipboard. If you edit after double-clicking, copy again before pasting.
 - Hold **Drag** beside **Copy** and drop the PNG into a website, another app or Finder. The preview stays open and the clipboard stays unchanged.

@@ -6,6 +6,7 @@ private extension Tool {
         case .select: "cursorarrow"
         case .box: "rectangle"
         case .arrow: "arrow.up.right"
+        case .line: "line.diagonal"
         case .pen: "scribble"
         case .text: "textformat"
         case .redact: "rectangle.fill"
@@ -17,7 +18,8 @@ private extension Tool {
         switch self {
         case .select: L("Select or move") + " · " + L10n.leftToRight("V")
         case .box: L("Rectangle") + " · " + L10n.leftToRight("R")
-        case .arrow: L("Arrow") + " · " + L10n.leftToRight("A") + "    " + L("Line") + " · " + L10n.leftToRight("L")
+        case .arrow: L("Arrow") + " · " + L10n.leftToRight("A")
+        case .line: L("Line") + " · " + L10n.leftToRight("L")
         case .pen: L("Pen") + " · " + L10n.leftToRight("P")
         case .text: L("Text") + " · " + L10n.leftToRight("T")
         case .redact: L("Black out") + " · " + L10n.leftToRight("B")
@@ -28,7 +30,7 @@ private extension Tool {
 
 extension Session {
     func lineMenu(at point: CGPoint) -> NSMenu? {
-        guard let line = art?.hit(point), line.tool == .arrow else { return nil }
+        guard let line = art?.hit(point), line.tool.isLine else { return nil }
         commitText()
         tool = .select
         art?.selection = .mark(line.id)
@@ -122,7 +124,6 @@ extension LinePattern {
     private var buttons: [(Action, PaletteButton)] = []
     private var backings: [CALayer] = []
     private var swatchColor: NSColor?
-    private var showingLine = false
     private let palette: [(String, NSColor)] = [
         (L("Red"), .systemRed), (L("Orange"), .systemOrange), (L("Yellow"), .systemYellow), (L("Green"), .systemGreen),
         (L("Blue"), .systemBlue), (L("Purple"), .systemPurple), (L("White"), .white), (L("Black"), .black),
@@ -307,14 +308,6 @@ extension LinePattern {
         for (action, b) in buttons {
             b.isCurrent = action == .tool(s.tool)
             switch action {
-            case .tool(.arrow):
-                let line = s.arrowheads == .none
-                if line != showingLine {
-                    showingLine = line
-                    b.image = NSImage(
-                        systemSymbolName: line ? "line.diagonal" : Tool.arrow.symbol,
-                        accessibilityDescription: Tool.arrow.hint)
-                }
             case .color:
                 let colored = group?.filter { !$0.tool.isMask }
                 b.isEnabled = colored.map { !$0.isEmpty } ?? !tool.isMask
@@ -338,7 +331,7 @@ extension LinePattern {
                 let hint =
                     tool == .text
                     ? L("Border and text size")
-                    : tool == .arrow ? L("Line style, path and arrowheads")
+                    : tool.isLine ? L("Line style, path and arrowheads")
                     : L("Style")
                 b.toolTip = hint
                 b.setAccessibilityLabel(hint)
@@ -404,7 +397,7 @@ extension LinePattern {
                 case .brushSize(let size):
                     row.state = check(groupMarks.filter { $0.isMosaicBrush }) { $0.width == size }
                 case .fontSize(let size):
-                    row.state = check(groupMarks.filter { $0.tool == .text || $0.tool == .arrow }) { $0.fontSize == size }
+                    row.state = check(groupMarks.filter { $0.tool.supportsText }) { $0.fontSize == size }
                 default: break
                 }
             }
@@ -443,13 +436,13 @@ extension LinePattern {
                 if groupMarks.contains(where: { $0.tool.hasStroke }) {
                     group(L("Line width"), .width, "lineweight")
                 }
-                if groupMarks.contains(where: { $0.tool == .text || $0.tool == .arrow }) {
+                if groupMarks.contains(where: { $0.tool.supportsText }) {
                     group(L("Text size"), .size, "textformat.size")
                 }
                 break
             }
             if tool.isMask { break }
-            if tool == .arrow {
+            if tool.isLine {
                 group(L("Line style"), .pattern, "line.diagonal")
             }
             if tool == .text {
@@ -457,14 +450,14 @@ extension LinePattern {
             } else {
                 group(L("Line width"), .width, "lineweight")
             }
-            if tool == .arrow {
+            if tool.isLine {
                 group(L("Path"), .style, (mark?.arrowStyle ?? s.arrowStyle).symbol)
                 group(L("Arrowheads"), .arrowheads, (mark?.arrowheads ?? s.arrowheads).symbol)
                 if mark?.text.isEmpty == false {
                     group(L("Label background"), .labelBackground, "character.textbox")
                 }
             }
-            if [.select, .arrow, .text].contains(tool) {
+            if tool == .select || tool.supportsText {
                 group(L("Text size"), .size, "textformat.size")
             }
         case .border, .color, .labelBackground:

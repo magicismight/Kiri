@@ -111,8 +111,7 @@ struct AgentMark: Codable, Sendable {
             let a = try point(from)
             let b = try point(to)
             guard a != b else { throw invalid("Use two different endpoints.") }
-            var result = make(.arrow, [a, b])
-            result.arrowheads = type == "arrow" ? .end : .none
+            var result = make(type == "arrow" ? .arrow : .line, [a, b])
             if let arrowheads {
                 guard let ends = Arrowheads(rawValue: arrowheads) else {
                     throw invalid("Expected arrowheads to be none, start, end or both.")

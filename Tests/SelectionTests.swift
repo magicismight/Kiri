@@ -1,6 +1,47 @@
 import AppKit
 
 extension Smoke {
+    @MainActor static func exerciseRepeatedDrawing(_ screen: Display) {
+        let s = Session([screen])
+        defer { s.finish() }
+        let a = CGPoint(x: screen.rect.minX + 50, y: screen.rect.minY + 60)
+        let b = CGPoint(x: a.x + 140, y: a.y + 80)
+        let c = CGPoint(x: b.x + 80, y: b.y + 70)
+        let escape = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+            context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!
+        for tool in [Tool.box, .arrow, .line, .pen, .redact, .mosaic] {
+            s.select(screen.rect)
+            s.pick(tool, mosaicMode: .rectangle)
+            if !tool.isMask { s.apply(.color(.red)) }
+            s.down(at: a)
+            s.up(at: b)
+            let first = s.art!.marks[0]
+            precondition(first.tool == tool && s.tool == tool && s.art?.selection == nil)
+            if !tool.isMask { s.apply(.color(.blue)) }
+            s.down(at: b)
+            s.up(at: c)
+            let marks = s.art!.marks
+            precondition(marks.count == 2 && marks[0] == first && marks[1].points == [b, c])
+            precondition(marks[1].tool == tool && s.tool == tool && s.art?.selection == nil)
+            if !tool.isMask { precondition(marks[1].color == .blue) }
+            if tool.isLine { precondition(marks[1].arrowheads == (tool == .line ? .none : .end)) }
+            s.undo()
+            precondition(s.tool == tool && s.art?.marks == [first])
+            s.redo()
+            precondition(s.tool == tool && s.art?.marks == marks && s.art?.selection == nil)
+            s.down(at: c)
+            s.drag(to: a)
+            precondition(s.key(escape) && s.tool == tool && s.draft == nil && s.art?.marks == marks)
+            precondition(s.key(escape) && s.tool == .select && !s.finished)
+            let mid = CGPoint(x: (b.x + c.x) / 2, y: (b.y + c.y) / 2)
+            s.down(at: mid)
+            s.up(at: mid)
+            precondition(s.art?.selected == marks[1])
+        }
+        print("Passed consecutive strokes, shared endpoints, tool history, cancellation and selection")
+    }
+
     @MainActor static func exerciseSelectAll(_ screen: Display, _ other: Display) {
         let s = Session([screen, other])
         s.panels = s.screens.map { Overlay(display: $0, session: s) }

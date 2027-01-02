@@ -40,6 +40,8 @@ enum LinePattern: String, CaseIterable {
 enum Arrowheads: String, CaseIterable {
     case none, start, end, both
 
+    var tool: Tool { self == .none ? .line : .arrow }
+
     var symbol: String {
         switch self {
         case .none: "minus"
@@ -253,7 +255,7 @@ extension Mark {
     }
 
     var bendControl: CGPoint? {
-        guard tool == .arrow, arrowStyle != .straight else { return nil }
+        guard tool.isLine, arrowStyle != .straight else { return nil }
         let route = LineRoute(self)
         guard let h = route.handle else { return nil }
         guard !text.isEmpty else { return h }

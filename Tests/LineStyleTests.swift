@@ -19,14 +19,14 @@ extension Smoke {
             precondition(row(in: s.bar.styleMenu()!).state == .on)
         }
 
-        s.pick(.arrow, arrowheads: Arrowheads.none)
+        s.pick(.line)
         choose(.pattern(.dashed))
         s.apply(.width(4))
         s.down(at: a)
         s.drag(to: b)
         let draft = s.draft!
         s.up(at: b)
-        let line = s.art!.selected!
+        let line = s.art!.marks.last!
         precondition(line == draft && line.pattern == .dashed && line.arrowheads == .none)
         let gap = CGPoint(x: a.x + 19, y: a.y)
         func covered(_ path: NSBezierPath, _ point: CGPoint) -> Bool {
@@ -34,9 +34,8 @@ extension Smoke {
                 point)
         }
         precondition(!covered(line.strokePath, gap) && line.contains(gap))
-        s.pick(.select)
         let menu = s.lineMenu(at: gap)!
-        precondition(s.art?.selection == .mark(line.id))
+        precondition(s.tool == .select && s.art?.selection == .mark(line.id))
         choose(.arrowheads(.both), menu: menu)
         let both = s.art!.selected!
         let left = CGPoint(x: a.x + 13, y: a.y + 7)

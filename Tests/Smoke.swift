@@ -89,6 +89,7 @@ import AppKit
             selection.resized(at: 1, to: CGPoint(x: -120, y: 160))
                 == CGRect(x: -300, y: 160, width: 200, height: 120))
         exerciseToolbar(screen)
+        exerciseRepeatedDrawing(screen)
         exerciseSelectAll(screen, other)
         try exerciseMasks(screen, other)
         try exerciseMosaicBrush()
@@ -236,8 +237,11 @@ import AppKit
         let a = CGPoint(x: -340, y: 135)
         let b = CGPoint(x: -190, y: 230)
         drag(a, b)
+        precondition(s.tool == .box && s.art?.selection == nil)
+        s.pick(.select)
+        drag(a, a)
         let box = s.art!.selected!
-        precondition(box.tool == .box && s.tool == .select)
+        precondition(box.tool == .box)
         let corner = box.outerBounds.insetBy(dx: -4, dy: -4).origin
         drag(corner, CGPoint(x: corner.x - 10, y: corner.y))
         precondition(s.art!.selected!.bounds.minX == a.x - 10)
@@ -323,8 +327,12 @@ import AppKit
         let exported = copy.render(s.screens, window: nil)!
         precondition(selected.dataProvider!.data! as Data == exported.dataProvider!.data! as Data)
         s.pick(.pen)
-        drag(CGPoint(x: -630, y: 220), CGPoint(x: -490, y: 258))
-        precondition(s.art!.selected?.tool == .pen && s.tool == .select)
+        let ink = CGPoint(x: -630, y: 220)
+        drag(ink, CGPoint(x: -490, y: 258))
+        precondition(s.tool == .pen && s.art?.selection == nil)
+        s.pick(.select)
+        drag(ink, ink)
+        precondition(s.art!.selected?.tool == .pen)
         s.apply(.width(8))
         precondition(s.art!.selected?.width == 8 && s.art!.marks.first == box)
 
@@ -340,8 +348,8 @@ import AppKit
         let start = CGPoint(x: -625, y: 95)
         let end = CGPoint(x: -215, y: 235)
         drag(start, end)
-        let plain = s.art!.selected!
-        precondition(plain.arrowheads == .none && s.tool == .select)
+        let plain = s.art!.marks.last!
+        precondition(plain.tool == .line && plain.arrowheads == .none && s.tool == .line)
         func hasLabelBackground() -> Bool {
             s.bar.styleMenu()!.items.compactMap(\.submenu).flatMap(\.items).contains {
                 $0.representedObject as? Format == .labelBackground(nil)
@@ -424,6 +432,8 @@ import AppKit
         press("l", 37)
         s.down(at: start)
         s.up(at: CGPoint(x: -400, y: 126), shift: true)
+        press("v", 9)
+        drag(start, start)
         let horizontal = s.art!.selected!
         precondition(horizontal.points[1] == CGPoint(x: -400, y: start.y))
         s.down(at: horizontal.points[1])
